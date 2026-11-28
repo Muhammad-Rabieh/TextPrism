@@ -160,7 +160,56 @@ class EmojiEngine:
         self.emoji_index = {}
         self.heroicon_index = {}
         self.clipart_index = {}
+        self._top_vibrant_cache = None
         self._load_indexes()
+
+    def get_inline_svg(self, rel_path):
+        """Return sanitized inline <svg>...</svg> markup for SVG assets, or None."""
+        if not rel_path or not rel_path.lower().endswith('.svg'):
+            return None
+        abs_path = os.path.join(DATA_DIR, rel_path)
+        if not os.path.exists(abs_path):
+            return None
+        try:
+            with open(abs_path, "r", encoding="utf-8", errors="ignore") as f:
+                raw = f.read()
+            start = raw.lower().find("<svg")
+            end = raw.lower().rfind("</svg>")
+            if start == -1 or end == -1:
+                return None
+            svg = raw[start:end + 6]
+            # Strip script tags and inline event handlers for safety
+            svg = re.sub(r"<script\b[^>]*>.*?</script>", "", svg, flags=re.IGNORECASE | re.DOTALL)
+            svg = re.sub(r"\son\w+\s*=\s*(['\"]).*?\1", "", svg, flags=re.IGNORECASE)
+            return svg
+        except Exception:
+            return None
+
+    def get_top_vibrant_keywords(self, n=150):
+        """Return up to `n` clean keywords that map to the highest-vibrancy clipart assets."""
+        if self._top_vibrant_cache is not None:
+            return self._top_vibrant_cache[:n]
+
+        scored = []
+        for kw, rel_path in self.clipart_index.items():
+            clean_kw = kw.strip().lower()
+            if not re.match(r"^[a-z][a-z0-9_ ]{2,24}$", clean_kw):
+                continue
+            if clean_kw.count(" ") > 1:
+                continue
+            score = _score_clipart_path(rel_path)
+            if score >= 100:
+                scored.append((score, clean_kw))
+
+        scored.sort(key=lambda item: (-item[0], len(item[1]), item[1]))
+        seen = set()
+        result = []
+        for _, kw in scored:
+            if kw not in seen:
+                seen.add(kw)
+                result.append(kw)
+        self._top_vibrant_cache = result
+        return result[:n]
 
     def get_base64_src(self, rel_path):
         """Convert a local asset path to a Base64 data URI."""
@@ -270,19 +319,66 @@ class EmojiEngine:
 
         if all_matches:
             all_matches.sort(key=lambda x: (x['visual_score'], x['match'] == 'exact'), reverse=True)
-            best = all_matches[0]
+            best = dict(all_matches[0])
+            best = self.upgrade_vibrancy(word_lower, best)
             if embed and best.get('path'):
                 best['src'] = self.get_base64_src(best['path'])
+                if best['path'].lower().endswith('.svg'):
+                    best['svg_markup'] = self.get_inline_svg(best['path'])
             return best
 
         # Category/Tag fallback
         result = self._category_fallback(word_lower)
         if result['type'] != 'none':
+            result = dict(result)
             if embed and result.get('path'):
                 result['src'] = self.get_base64_src(result['path'])
+                if result['path'].lower().endswith('.svg'):
+                    result['svg_markup'] = self.get_inline_svg(result['path'])
             return result
 
         return {'type': 'none', 'filename': None, 'path': None, 'match': 'none', 'keyword': word_lower}
+
+    def upgrade_vibrancy(self, word, current_result):
+        """
+        If `current_result` has low vibrancy (< 60), check curated visual synonyms
+        and swap in a higher-vibrancy match when available.
+        """
+        current_score = current_result.get('visual_score', 0)
+        if current_score >= 60:
+            return current_result
+
+        upgrade_synonyms = {
+            "lock": ["shield_color", "security", "key"],
+            "document": ["page_facing_up_color", "scroll_color", "book"],
+            "file": ["folder_green_side", "page_facing_up_color", "document"],
+            "speed": ["rocket", "lightning", "fire_engine_color"],
+            "fast": ["rocket", "lightning", "bolt"],
+            "text": ["scroll_color", "book", "pen"],
+            "idea": ["lightbulb", "sparkles", "brain"],
+            "info": ["compass", "book", "lightbulb"],
+            "user": ["robot", "person", "team"],
+            "check": ["sparkles", "star", "shield_color"],
+            "warning": ["fire_engine_color", "alarm", "shield"],
+            "link": ["bridge_at_night_color", "chain", "network"],
+            "code": ["robot", "computer", "laptop"],
+            "data": ["chart", "database", "crystal"],
+        }
+        candidates = upgrade_synonyms.get(word.lower(), [])
+        best = current_result
+        best_score = current_score
+        for alt in candidates:
+            for probe in (self._lookup_clipart(alt), self._lookup_emoji(alt)):
+                if probe['type'] == 'none':
+                    continue
+                score = 90 if probe['type'] == 'openmoji' else probe.get('vibrancy', _score_clipart_path(probe.get('path', '')))
+                if probe['match'] == 'exact':
+                    score += 80 if score >= 80 else 20
+                if score > best_score:
+                    best_score = score
+                    best = dict(probe)
+                    best['visual_score'] = score
+        return best
 
     def _lookup_clipart(self, word):
         """Find the most vibrant clipart match."""

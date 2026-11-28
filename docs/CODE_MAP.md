@@ -6,6 +6,10 @@ A quick-reference guide to the components of the TextPrism Visual Mapping Engine
 
 | Component | File | Responsibility |
 | :--- | :--- | :--- |
+| **SDK Entry** | [textprism/__init__.py](../textprism/__init__.py) | Pip-installable LLM-friendly SDK (`overlay()`, `lookup()`, `shape()`). |
+| **SDK Core** | [textprism/core.py](../textprism/core.py) | `TextPrism` class with automatic lexicon/Unicode fallback. |
+| **Overlay Engine** | [textprism/overlay.py](../textprism/overlay.py) | Non-destructive paragraph slicing & annotation layer. |
+| **Overlay Renderers** | [textprism/renderers/](../textprism/renderers/) | HTML, Markdown, and JSON annotation map renderers. |
 | **Orchestrator** | [app.py](../src/app.py) | FastAPI server, AI orchestration, PDF high-fidelity export. |
 | **Lexicon Engine** | [emoji_engine.py](../src/emoji_engine.py) | Keyword association, Vibrancy Ranking, 90k+ asset lookup. |
 | **ASCII Engine** | [shape_it.py](../src/shape_it.py) | Programmatic ASCII art drawing (boxes, banners, flows). |
@@ -13,26 +17,31 @@ A quick-reference guide to the components of the TextPrism Visual Mapping Engine
 
 ## 📁 Directory Structure
 
--   `data/`: The Visual Lexicon (1.3 GB). Includes `clipart/`, `icons/`, and `clipart_index.json`.
+-   `textprism/`: Standalone pip-installable SDK (`__init__.py`, `core.py`, `overlay.py`, `fallback.py`, `ascii_art.py`, `utils.py`, `cli.py`, `renderers/`).
+-   `data/`: The Visual Lexicon (1.3 GB). Includes `clipart/`, `icons/`, and `clipart_index.json`. Optional for the SDK, which falls back to `textprism/fallback.py`.
 -   `docs/`:
     | File | Responsibility |
     | :--- | :--- |
-    | `PROGRESS.md` | Phase tracking and completion percentages. |
+    | `PROGRESS.md` | Phase tracking and completion status. |
+    | `SDK_OVERLAY_PLAN.md` | Architecture & plan for the SDK and Non-Destructive Overlay. |
+    | `VISUAL_RICHNESS_PLAN.md` | 7-layer plan for vibrancy, hero illustrations, themes, and interactivity. |
     | `FUTURE_PLAN.md` | Roadmap for modular refactoring and upcoming features. |
     | `WORKFLOW.md` | Development standards, Git hooks, and PR guidelines. |
     | `CODE_MAP.md` | This document. |
+-   `LLM_GUIDE.md`: Zero-setup quickstart for LLMs using the `textprism` SDK & CLI.
 -   `static/`: Frontend assets (`style.css`, `script.js`).
 -   `templates/`: Jinja2 templates for UI (`index.html`) and documents (`explanation.html`).
--   `tests/`: Verification suite. Includes `test_e2e_exports.py` for full pipeline checks.
+-   `tests/`: Verification suite, including `test_comprehensive_suite.py`, `test_sdk_overlay.py`, and `test_e2e_exports.py`.
 
 ## 🛠️ Key Logic Flows
 
-1.  **Input Parsing**: `app.py` -> `parse_hybrid_to_visual_data()`
-2.  **Keyword Mapping**: `app.py` -> `EmojiEngine.lookup_many()`
-3.  **Drawing**: `shape_it.py` -> programmatic functions called by Rendering engine.
-4.  **Export**:
+1.  **SDK Non-Destructive Overlay**: `textprism.overlay()` -> `split_paragraphs_preserving_offsets()` -> `OverlayResult` -> `.to_html()` / `.to_markdown()` / `.to_json()` (with automatic Unicode fallback if `data/` is absent).
+2.  **Web Input Parsing**: `app.py` -> `parse_hybrid_to_visual_data()`
+3.  **Keyword Mapping**: `app.py` -> `EmojiEngine.lookup_many()`
+4.  **Drawing**: `shape_it.py` / `textprism/ascii_art.py` -> programmatic functions called by rendering engines.
+5.  **Export**:
     -   **PDF**: Headless Playwright/Chromium print-to-pdf.
     -   **Markdown**: Server-side string concatenation + ZIP bundling of assets.
 
 ---
-*Last Updated: 2026-03-08T12:35:00*
+*Last Updated: 2026-11-28T15:44:00+02:00*

@@ -89,6 +89,67 @@ templates = Jinja2Templates(directory=os.path.join(PROJECT_ROOT, "templates"))
 # Initialize the Visual Lexicon Engine
 engine = EmojiEngine()
 
+TOPIC_THEMES = {
+    "crimson": {
+        "keywords": {"security", "lock", "shield", "encryption", "password", "auth", "firewall", "danger", "attack", "protect"},
+        "accent": "#dc2626", "accent_vibrant": "#ef4444", "accent2": "#f97316", "bg_tint": "#fef2f2",
+    },
+    "forest": {
+        "keywords": {"nature", "tree", "plant", "water", "earth", "forest", "green", "ecology", "climate", "leaf", "grow"},
+        "accent": "#16a34a", "accent_vibrant": "#10b981", "accent2": "#0d9488", "bg_tint": "#f0fdf4",
+    },
+    "cyber": {
+        "keywords": {"code", "computer", "software", "ai", "algorithm", "network", "database", "server", "api", "cloud", "robot"},
+        "accent": "#2563eb", "accent_vibrant": "#06b6d4", "accent2": "#6366f1", "bg_tint": "#eff6ff",
+    },
+    "gold": {
+        "keywords": {"finance", "money", "bank", "business", "market", "profit", "economy", "trade", "dollar", "invest"},
+        "accent": "#d97706", "accent_vibrant": "#f59e0b", "accent2": "#b45309", "bg_tint": "#fffbeb",
+    },
+    "lab": {
+        "keywords": {"science", "atom", "dna", "experiment", "physics", "chemistry", "research", "lab", "brain", "neural"},
+        "accent": "#7c3aed", "accent_vibrant": "#a855f7", "accent2": "#ec4899", "bg_tint": "#faf5ff",
+    },
+    "clinical": {
+        "keywords": {"health", "medical", "hospital", "medicine", "doctor", "patient", "care", "biology"},
+        "accent": "#0891b2", "accent_vibrant": "#14b8a6", "accent2": "#0284c7", "bg_tint": "#ecfeff",
+    },
+    "cosmos": {
+        "keywords": {"space", "rocket", "planet", "star", "orbit", "galaxy", "universe", "moon", "sun", "astronomy"},
+        "accent": "#6d28d9", "accent_vibrant": "#4f46e5", "accent2": "#ec4899", "bg_tint": "#f5f3ff",
+    },
+}
+
+DEFAULT_THEME = {
+    "name": "vibrant",
+    "accent": "#3b82f6", "accent_vibrant": "#7c3aed", "accent2": "#10b981", "bg_tint": "#f8fafc",
+}
+
+
+def select_topic_theme(keywords):
+    """Pick the best-matching topic color theme from a list of keywords."""
+    kw_set = {str(k).lower().strip() for k in (keywords or []) if k}
+    best_name = "vibrant"
+    best_hits = 0
+    for name, cfg in TOPIC_THEMES.items():
+        hits = len(kw_set & cfg["keywords"])
+        if hits > best_hits:
+            best_hits = hits
+            best_name = name
+    if best_name == "vibrant":
+        return dict(DEFAULT_THEME)
+    chosen = dict(TOPIC_THEMES[best_name])
+    chosen["name"] = best_name
+    return chosen
+
+
+def assign_layout_variant(idx, section):
+    """Alternate magazine layout variants per section for visual rhythm."""
+    if section.get("ascii_box") and section.get("chart_type") in ("mermaid", "svg"):
+        return "layout-diagram-top"
+    variants = ("layout-hero-left", "layout-callout-split", "layout-hero-left")
+    return variants[idx % len(variants)]
+
 
 # ─────────────────────────────────────────────────────────────
 # Routes
@@ -116,14 +177,20 @@ async def explain(request: Request, text: str = Form(...), ai_tier: str = Form("
     summary_text = sections[0].get('content', text[:200]) if sections else text[:200]
     summary_keywords = get_semantic_keywords_ai(summary_text, count=5, tier=ai_tier)
     summary_icons = engine.lookup_many(summary_keywords, embed=True)
+    for idx, sec in enumerate(visual_sections):
+        sec['layout_variant'] = assign_layout_variant(idx, sec)
+    theme = select_topic_theme(summary_keywords)
 
     return templates.TemplateResponse("explanation.html", {
         "request": request,
         "title": title,
+        "explanation_text": summary_text,
+        "explanation_icons": summary_icons,
         "summary_text": summary_text,
         "summary_icons": summary_icons,
         "sections": visual_sections,
         "original_text": text,
+        "theme": theme,
     })
 
 
@@ -345,6 +412,11 @@ LANGUAGE: ENGLISH OUTPUT (Default)
 - Write the entire explanation in clear, professional English.
 """
 
+    top_kws = engine.get_top_vibrant_keywords(150)
+    vocab_hint = ""
+    if top_kws:
+        vocab_hint = "\nPREFERRED VISUAL KEYWORDS (map to our richest, most colorful illustrations — prefer these when fitting):\n" + ", ".join(top_kws) + "\n"
+
     prompt = fr"""
 I want you to act as a Document Architect. Your job is to take the text below and transform it into a vibrant, high-impact **Visual Explanation** in a **Single Phase**.
 **CRITICAL: Your goal is an in-depth EXPLANATION, not a summary. Provide a detailed narrative for each part so the reader truly learns the material.**
@@ -356,6 +428,7 @@ Crucially, I want you to perform **Granular Semantic Mapping** — identifying a
 RULES FOR THE EXPLANATION: 
 {style_rules}
 {language_rules}
+{vocab_hint}
 
 1. Identify every distinct **idea or concept** present in the text. Create one section per idea — there is NO minimum or maximum number of sections; let the content decide. A short text may yield 2 ideas; a rich article may yield 10 or more.
 2. For each idea, provide a short, descriptive title that names the idea.
@@ -850,14 +923,16 @@ def parse_hybrid_to_visual_data(raw_text):
             clean_bullets.append(b_clean)
             bullet_icons_list.append(engine.lookup_many(b_kws, embed=True))
 
-        visual_sections.append({
+        sec_dict = {
             'title': sec_title, 'content': reconstructed_content, 'sentences': processed_sentences,
             'bullets': clean_bullets, 'type': 'h2', 'ascii_separator': '', 'ascii_box': ascii_box,
             'chart_type': chart_type,
             'ascii_flow': '', 'ascii_callout': '',
             'title_icons': engine.lookup_many(sec_title_kws, embed=True) if sec_title_kws else engine.lookup_many(all_sec_keywords[:2], embed=True),
             'bullet_icons': bullet_icons_list
-        })
+        }
+        sec_dict['layout_variant'] = assign_layout_variant(idx, sec_dict)
+        visual_sections.append(sec_dict)
 
     # Global mapping
     raw_title = ai_data.get('title', 'AI Analysis')
@@ -894,7 +969,8 @@ def parse_hybrid_to_visual_data(raw_text):
         "explanation_text": explanation_text,
         "explanation_icons": engine.lookup_many(exp_kws, embed=True),
         "explanation_ascii": explanation_ascii,
-        "sections": visual_sections
+        "sections": visual_sections,
+        "theme": select_topic_theme(exp_kws + title_kws),
     }
 
 @app.post("/render-magic", response_class=HTMLResponse)
@@ -912,7 +988,8 @@ async def render_magic(request: Request, data: str = Form(...), language: str = 
             "explanation_icons": visual_data["explanation_icons"],
             "sections": visual_data["sections"],
             "original_text": "Manual AI Input",
-            "language": language
+            "language": language,
+            "theme": visual_data.get("theme", DEFAULT_THEME),
         })
     except Exception as e:
         print(f"❌ Render Magic Error: {e}")

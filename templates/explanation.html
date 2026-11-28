@@ -8,7 +8,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
     <script>
-        mermaid.initialize({ startOnLoad: true });
+        mermaid.initialize({ startOnLoad: true, securityLevel: 'loose' });
         // Enable manual trigger for dynamic content (v10+)
         document.addEventListener('mermaid-refresh', () => {
             if (typeof mermaid !== 'undefined') {
@@ -22,14 +22,14 @@
         rel="stylesheet">
     <style>
         :root {
-            --bg: #f8fafc;
+            --bg: {{ theme.bg_tint if theme and theme.bg_tint else '#f8fafc' }};
             --card-bg: #ffffff;
             --border: #e2e8f0;
             --text: #0f172a;
             --text-sec: #475569;
-            --accent: #3b82f6;
-            --accent-vibrant: #7c3aed;
-            --accent2: #10b981;
+            --accent: {{ theme.accent if theme and theme.accent else '#3b82f6' }};
+            --accent-vibrant: {{ theme.accent_vibrant if theme and theme.accent_vibrant else '#7c3aed' }};
+            --accent2: {{ theme.accent2 if theme and theme.accent2 else '#10b981' }};
             --accent3: #ef4444;
             --radius: 12px;
         }
@@ -439,6 +439,101 @@
         [dir="rtl"] .summary-icons {
             flex-direction: row-reverse;
         }
+
+        /* ─── Icon Size Tiers & Inline SVG ─────────────────────────── */
+        .icon-hero-wrap {
+            width: 136px; height: 136px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, rgba(59,130,246,0.08), rgba(124,58,237,0.12));
+            border: 1px solid var(--border); border-radius: 20px; padding: 14px;
+            cursor: zoom-in; transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        .icon-hero-wrap:hover {
+            transform: scale(1.06);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+        }
+        .icon-hero-wrap img, .icon-hero-wrap svg {
+            width: 100%; height: 100%; object-fit: contain; display: block;
+        }
+        .icon-title img, .icon-title svg { width: 52px; height: 52px; object-fit: contain; }
+        .icon-sentence-wrap {
+            position: relative; flex-shrink: 0; width: 38px; height: 38px;
+            display: inline-flex; align-items: center; justify-content: center;
+            cursor: zoom-in; transition: transform 0.25s ease, box-shadow 0.25s ease;
+            border-radius: 10px;
+        }
+        .icon-sentence-wrap:hover {
+            transform: scale(2.1); z-index: 20;
+            background: var(--card-bg); box-shadow: 0 8px 24px rgba(0,0,0,0.16);
+        }
+        .icon-sentence-wrap img, .icon-sentence-wrap svg {
+            width: 36px; height: 36px; object-fit: contain;
+        }
+        .icon-sentence-wrap::after {
+            content: attr(data-keyword);
+            position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%);
+            background: var(--text); color: var(--card-bg); font-size: 9px;
+            padding: 1px 6px; border-radius: 99px; white-space: nowrap;
+            opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+        }
+        .icon-sentence-wrap:hover::after { opacity: 1; }
+        .icon-bullet img, .icon-bullet svg { width: 24px; height: 24px; object-fit: contain; }
+
+        /* ─── Magazine Layout Variants ─────────────────────────────── */
+        .section-block {
+            opacity: 0; transform: translateY(20px);
+            transition: opacity 0.45s ease, transform 0.45s ease;
+        }
+        .section-block.visible { opacity: 1; transform: translateY(0); }
+        .layout-hero-left .section-hero-row {
+            display: flex; gap: 20px; align-items: flex-start; margin-bottom: 16px;
+        }
+        .layout-callout-split {
+            border-left: 5px solid var(--accent-vibrant);
+            background: linear-gradient(135deg, var(--card-bg), rgba(124,58,237,0.04));
+        }
+        .layout-diagram-top .section-hero-row {
+            display: flex; gap: 20px; align-items: center; margin-bottom: 16px;
+        }
+
+        /* ─── Collapsible Sections & Controls ──────────────────────── */
+        .section-toggle {
+            margin-left: auto; background: transparent; border: 1px solid var(--border);
+            color: var(--text-sec); border-radius: 8px; padding: 4px 10px;
+            font-size: 0.78rem; font-weight: 600; cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+        .section-toggle:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+        .section-block.collapsed .section-body { display: none; }
+        .mermaid-controls {
+            display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px;
+        }
+        .mermaid-controls button {
+            background: var(--bg); border: 1px solid var(--border); color: var(--text-sec);
+            border-radius: 6px; padding: 2px 8px; font-size: 0.75rem; cursor: pointer;
+        }
+        .mermaid-controls button:hover { background: var(--accent); color: #fff; }
+        .mermaid-stage { transition: transform 0.2s ease; transform-origin: center top; }
+
+        /* ─── Lightbox Dialog ──────────────────────────────────────── */
+        dialog#tp-lightbox {
+            border: none; border-radius: 16px; padding: 24px; max-width: 520px; width: 90%;
+            background: var(--card-bg); color: var(--text);
+            box-shadow: 0 25px 60px rgba(0,0,0,0.35);
+        }
+        dialog#tp-lightbox::backdrop { background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(4px); }
+        .tp-lightbox-stage {
+            display: flex; justify-content: center; align-items: center;
+            min-height: 240px; padding: 16px;
+        }
+        .tp-lightbox-stage img, .tp-lightbox-stage svg {
+            max-width: 260px; max-height: 260px; width: 240px; height: 240px; object-fit: contain;
+        }
+
+        @media print {
+            .section-block { opacity: 1 !important; transform: none !important; }
+            .section-block.collapsed .section-body { display: block !important; }
+        }
     </style>
 </head>
 
@@ -483,7 +578,8 @@
 
         <!-- Sections -->
         {% for section in sections %}
-        <div class="section-block">
+        {% set hero_icon = section.title_icons[0] if section.title_icons and section.title_icons[0].type != 'none' else None %}
+        <div class="section-block visible {{ section.layout_variant | default('layout-hero-left') }}{% if loop.index > 2 %} collapsed{% endif %}" data-section-index="{{ loop.index0 }}">
             {% if section.ascii_separator %}
             <pre class="section-separator">{{ section.ascii_separator }}</pre>
             {% endif %}
@@ -495,19 +591,39 @@
                     Idea {{ loop.index }}</span>
                 {% for icon in section.title_icons %}
                 {% if icon.type != 'none' %}
-                <img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
-                    alt="{{ icon.keyword }}">
+                <span class="icon-title">
+                    {% if icon.svg_markup %}{{ icon.svg_markup | safe }}{% else %}<img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}" alt="{{ icon.keyword }}">{% endif %}
+                </span>
                 {% endif %}
                 {% endfor %}
                 <h2>{{ section.title }}</h2>
+                <button type="button" class="section-toggle no-print" aria-expanded="{{ 'true' if loop.index <= 2 else 'false' }}">
+                    {{ 'Collapse' if loop.index <= 2 else 'Expand' }}
+                </button>
             </div>
+            {% endif %}
+
+            <div class="section-body">
+            {% if hero_icon %}
+            <div class="section-hero-row">
+                <div class="icon-hero-wrap tp-zoomable" data-keyword="{{ hero_icon.keyword }}" title="Click to zoom: {{ hero_icon.keyword }}">
+                    {% if hero_icon.svg_markup %}{{ hero_icon.svg_markup | safe }}{% else %}<img src="{% if hero_icon.src %}{{ hero_icon.src }}{% else %}/{{ hero_icon.path }}{% endif %}" alt="{{ hero_icon.keyword }}">{% endif %}
+                </div>
+                <div style="flex:1; min-width: 0;">
             {% endif %}
 
             {% if section.ascii_box %}
             {% if section.chart_type == 'mermaid' %}
             <div class="mermaid-container"
-                style="display: flex; justify-content: center; margin: 16px 0; background: var(--card-bg); padding: 16px; border-radius: 8px; break-inside: avoid; page-break-inside: avoid;">
-                <div class="mermaid">{{ section.ascii_box | safe }}</div>
+                style="margin: 16px 0; background: var(--card-bg); padding: 16px; border-radius: 8px; break-inside: avoid; page-break-inside: avoid; overflow: auto;">
+                <div class="mermaid-controls no-print">
+                    <button type="button" data-zoom="in" title="Zoom In">+</button>
+                    <button type="button" data-zoom="out" title="Zoom Out">-</button>
+                    <button type="button" data-zoom="reset" title="Reset Zoom">1:1</button>
+                </div>
+                <div class="mermaid-stage" style="display: flex; justify-content: center;">
+                    <div class="mermaid">{{ section.ascii_box | safe }}</div>
+                </div>
             </div>
             {% elif section.chart_type == 'svg' %}
             <div class="svg-container"
@@ -526,8 +642,9 @@
                     <div style="flex: 1;">
                         <div style="display: flex; align-items: flex-start; gap: 16px;">
                             {% if sent.icon and sent.icon.type != 'none' %}
-                            <img src="{% if sent.icon.src %}{{ sent.icon.src }}{% else %}/{{ sent.icon.path }}{% endif %}"
-                                alt="{{ sent.icon.keyword }}" class="sentence-icon">
+                            <span class="icon-sentence-wrap tp-zoomable" data-keyword="{{ sent.icon.keyword }}">
+                                {% if sent.icon.svg_markup %}{{ sent.icon.svg_markup | safe }}{% else %}<img src="{% if sent.icon.src %}{{ sent.icon.src }}{% else %}/{{ sent.icon.path }}{% endif %}" alt="{{ sent.icon.keyword }}" class="sentence-icon">{% endif %}
+                            </span>
                             {% endif %}
                             <p class="sentence-text">{{ sent.text }}</p>
                         </div>
@@ -540,6 +657,11 @@
             </div>
             {% elif section.content %}
             <p class="section-text">{{ section.content }}</p>
+            {% endif %}
+
+            {% if hero_icon %}
+                </div>
+            </div>
             {% endif %}
 
             {% if section.ascii_callout %}
@@ -568,9 +690,9 @@
                 {% for bullet in section.bullets %}
                 <li>
                     {% if section.bullet_icons and loop.index0 < section.bullet_icons|length %} {% for icon in
-                        section.bullet_icons[loop.index0] %} {% if icon.type !='none' %} <img
+                        section.bullet_icons[loop.index0] %} {% if icon.type !='none' %} <span class="icon-bullet"><img
                         src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
-                        alt="{{ icon.keyword }}">
+                        alt="{{ icon.keyword }}"></span>
                         {% endif %}
                         {% endfor %}
                         {% endif %}
@@ -579,6 +701,7 @@
                 {% endfor %}
             </ul>
             {% endif %}
+            </div>
         </div>
         {% endfor %}
 
@@ -588,6 +711,7 @@
     </div>
 
     <div class="action-buttons no-print">
+        <button type="button" id="tp-toggle-all" class="btn-premium btn-secondary">Expand All</button>
         <a href="/" class="btn-premium btn-secondary">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -597,6 +721,91 @@
             Home
         </a>
     </div>
+
+    <dialog id="tp-lightbox">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <strong id="tp-lightbox-title" style="text-transform:capitalize;">Illustration</strong>
+            <button type="button" onclick="document.getElementById('tp-lightbox').close()"
+                style="border:1px solid var(--border); background:transparent; border-radius:8px; padding:4px 10px; cursor:pointer;">Close</button>
+        </div>
+        <div id="tp-lightbox-stage" class="tp-lightbox-stage"></div>
+    </dialog>
+
+    <script>
+        (function () {
+            // 1. Scroll-triggered entry animations
+            const blocks = document.querySelectorAll('.section-block');
+            if ('IntersectionObserver' in window) {
+                const observer = new IntersectionObserver((entries) => {
+                    entries.forEach((entry) => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('visible');
+                            observer.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.08 });
+                blocks.forEach((b) => observer.observe(b));
+            } else {
+                blocks.forEach((b) => b.classList.add('visible'));
+            }
+
+            // 2. Collapsible sections
+            document.querySelectorAll('.section-toggle').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const block = btn.closest('.section-block');
+                    const collapsed = block.classList.toggle('collapsed');
+                    btn.textContent = collapsed ? 'Expand' : 'Collapse';
+                    btn.setAttribute('aria-expanded', String(!collapsed));
+                });
+            });
+
+            const toggleAllBtn = document.getElementById('tp-toggle-all');
+            if (toggleAllBtn) {
+                toggleAllBtn.addEventListener('click', () => {
+                    const anyCollapsed = document.querySelector('.section-block.collapsed') !== null;
+                    blocks.forEach((block) => {
+                        block.classList.toggle('collapsed', !anyCollapsed);
+                        const btn = block.querySelector('.section-toggle');
+                        if (btn) {
+                            btn.textContent = anyCollapsed ? 'Collapse' : 'Expand';
+                            btn.setAttribute('aria-expanded', String(anyCollapsed));
+                        }
+                    });
+                    toggleAllBtn.textContent = anyCollapsed ? 'Collapse All' : 'Expand All';
+                });
+            }
+
+            // 3. Click-to-zoom lightbox
+            const dlg = document.getElementById('tp-lightbox');
+            const stage = document.getElementById('tp-lightbox-stage');
+            const titleEl = document.getElementById('tp-lightbox-title');
+            if (dlg && stage) {
+                document.querySelectorAll('.tp-zoomable').forEach((el) => {
+                    el.addEventListener('click', () => {
+                        const kw = el.getAttribute('data-keyword') || 'Illustration';
+                        titleEl.textContent = kw;
+                        stage.innerHTML = el.innerHTML;
+                        dlg.showModal();
+                    });
+                });
+            }
+
+            // 4. Mermaid zoom controls
+            document.querySelectorAll('.mermaid-container').forEach((container) => {
+                let scale = 1;
+                const mStage = container.querySelector('.mermaid-stage');
+                container.querySelectorAll('.mermaid-controls button').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const action = btn.getAttribute('data-zoom');
+                        if (action === 'in') scale = Math.min(2.2, scale + 0.2);
+                        else if (action === 'out') scale = Math.max(0.6, scale - 0.2);
+                        else scale = 1;
+                        if (mStage) mStage.style.transform = `scale(${scale.toFixed(2)})`;
+                    });
+                });
+            });
+        })();
+    </script>
 
 </body>
 

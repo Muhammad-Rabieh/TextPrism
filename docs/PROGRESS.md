@@ -1,6 +1,6 @@
 # TextPrism - Progress Tracker
 
-> Last updated: 2026-03-07 10:45
+> Last updated: 2026-11-28 16:22
 
 ---
 
@@ -68,6 +68,24 @@
 | 18| Repomix Integration | Done | repomix.config.json | Optimized context packing |
 | 19| Agent Rules (GEMINI.md)| Done | GEMINI.md | Behavioral policy for token safety |
 | 20| Project Organization | Done | tests/debug_assets/ | Clean root, organized test artifacts |
+
+## Phase 7: LLM-Friendly SDK & Non-Destructive Overlay (COMPLETE)
+| # | Task | Status | File | Notes |
+|---|------|--------|------|-------|
+| 21| Pip-Installable SDK | Done | pyproject.toml, textprism/ | Standalone package with minimal deps (`pyfiglet`) |
+| 22| Unicode Fallback | Done | textprism/fallback.py | Works without 1.3 GB `data/` lexicon |
+| 23| Non-Destructive Overlay| Done | textprism/overlay.py, renderers/ | Byte-identical text + HTML/MD/JSON graphic layers |
+| 24| CLI & LLM Guide | Done | textprism/cli.py, LLM_GUIDE.md | `textprism` CLI and concise LLM integration guide |
+| 25| Comprehensive Suite | Done | tests/test_comprehensive_suite.py | Pytest suites covering SDK, CLI, engines, routes, and docs |
+
+## Phase 8: Visual Richness & Interactive Output (COMPLETE)
+| # | Task | Status | File | Notes |
+|---|------|--------|------|-------|
+| 26| Lexicon Sampling & Upgrade | Done | src/emoji_engine.py, src/app.py | Top-150 vibrant keyword injection + synonym auto-upgrade |
+| 27| Hero Illustrations & Inline SVG | Done | templates/explanation.html, src/emoji_engine.py | 136px hero illustrations, icon size tiers, sanitized inline SVG |
+| 28| Interactive UI & Print Safety | Done | templates/explanation.html | Scroll animations, hover zoom/tooltips, collapsible sections, `<dialog>` lightbox, Mermaid zoom, `@media print` |
+| 29| Topic-Adaptive Themes & Layouts | Done | src/app.py, templates/explanation.html | 8 topic palettes (`crimson`, `forest`, `cyber`, etc.) + magazine layout variants |
+| 30| SDK Overlay Themes & Dark Mode | Done | textprism/overlay.py, textprism/renderers/html.py | `to_html(theme="magazine" \| "dark" \| "dashboard" \| "minimal")` |
 
 ---
 

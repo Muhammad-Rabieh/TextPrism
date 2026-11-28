@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "textprism"
+version = "0.5.0"
+description = "Visual Lexicon & Non-Destructive Graphics Overlay SDK for Semantic Text Annotation"
+readme = "README.md"
+license = {text = "GPL-3.0-or-later"}
+requires-python = ">=3.9"
+dependencies = [
+    "pyfiglet>=0.8.post1",
+]
+
+[project.optional-dependencies]
+server = [
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+    "jinja2",
+    "python-dotenv",
+    "aiofiles",
+    "playwright",
+    "requests",
+]
+dev = [
+    "pytest",
+]
+
+[project.scripts]
+textprism = "textprism.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["textprism*"]
