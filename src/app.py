@@ -162,7 +162,12 @@ async def home(request: Request):
 
 
 @app.post("/explain", response_class=HTMLResponse)
-async def explain(request: Request, text: str = Form(...), ai_tier: str = Form("heuristic")):
+async def explain(
+    request: Request,
+    text: str = Form(...),
+    ai_tier: str = Form("heuristic"),
+    language: str = Form("english"),
+):
     """
     Accept document text and return a visual explanation HTML.
     """
@@ -190,8 +195,18 @@ async def explain(request: Request, text: str = Form(...), ai_tier: str = Form("
         "summary_icons": summary_icons,
         "sections": visual_sections,
         "original_text": text,
+        "language": language,
         "theme": theme,
     })
+
+
+@app.post("/overlay-html", response_class=HTMLResponse)
+async def overlay_html(text: str = Form(...), theme: str = Form("magazine")):
+    """Non-destructive mode: attach graphics/icons while keeping original text untouched."""
+    from textprism import overlay as sdk_overlay
+
+    result = sdk_overlay(text)
+    return HTMLResponse(content=result.to_html(standalone=True, theme=theme))
 
 
 @app.post("/shape-it", response_class=JSONResponse)
@@ -456,6 +471,86 @@ REQUIRED JSON STRUCTURE:
 ```
 
 TEXT TO TRANSFORM:
+{text[:10000]}
+"""
+    return {"prompt": prompt.strip()}
+
+
+@app.post("/magic-prompt/graphics-only", response_class=JSONResponse)
+async def get_magic_prompt_graphics_only(request: Request):
+    """Generate a prompt for an LLM to suggest icons & diagrams WITHOUT modifying the original text."""
+    data = await request.json()
+    text = data.get("text", "")
+    chart_format = data.get("chart_format", "ascii")
+    language = data.get("language", "english")
+
+    if chart_format == "mermaid":
+        chart_rules = r"""
+RULES FOR THE CHARTS:
+7. Create a detailed **Mermaid.js** diagram for each section that visualizes the concepts/relationships in the original text.
+8. **CRITICAL: DO NOT put the Mermaid code inside the JSON.**
+9. Instead, AFTER the JSON block, output each section's Mermaid code wrapped in ```mermaid ... ``` code fences.
+10. Separate them by `=== CHART SECTION X ===` markers.
+"""
+    elif chart_format == "svg":
+        chart_rules = r"""
+RULES FOR THE CHARTS:
+7. Draw a detailed **SVG** diagram or infographic for each section that visualizes the concepts in the original text.
+8. **CRITICAL: DO NOT put the SVG code inside the JSON.**
+9. Instead, AFTER the JSON block, output each section's SVG code wrapped in ```svg ... ``` code fences.
+10. Separate them by `=== CHART SECTION X ===` markers.
+"""
+    else:
+        chart_rules = r"""
+RULES FOR THE ASCII ART:
+7. Draw a layout or flowchart for each section using ASCII art that visualizes the concepts in the original text.
+8. **CRITICAL: DO NOT put the ASCII art inside the JSON.**
+9. Instead, AFTER the JSON block, output each section's ASCII art wrapped in ```text ... ``` code fences.
+10. Separate them by `=== ASCII SECTION X ===` markers.
+"""
+
+    lang_note = (
+        "- Keep all [keyword] tags in English (e.g., [rocket], [heart]), while keeping the Arabic original sentences untouched."
+        if language == "arabic"
+        else "- Keep all [keyword] tags as general English nouns (e.g., [heart], [rocket], [shield])."
+    )
+
+    top_kws = engine.get_top_vibrant_keywords(150)
+    vocab_hint = ""
+    if top_kws:
+        vocab_hint = "\nPREFERRED VISUAL KEYWORDS (prefer these for the richest illustrations):\n" + ", ".join(top_kws) + "\n"
+
+    prompt = fr"""
+I want you to act as a **Visual Graphics Annotator** (NOT a writer or editor).
+Your job is to analyze the text below and suggest **related icons and visual diagrams** while keeping the user's original text **100% VERBATIM (word-for-word, without rewriting, summarizing, or deleting any word)**.
+
+STRICT RULES — NON-DESTRUCTIVE GRAPHICS ONLY:
+1. **ZERO TEXT MODIFICATION**: Every sentence from the original text MUST appear word-for-word in `sections[].content`. Do NOT paraphrase, expand, or omit sentences.
+2. Group consecutive original sentences into logical sections and give each section a short descriptive `[keyword] Section Title`.
+3. **SENTENCE ICON MAPPING**: At the start of EVERY original sentence, insert exactly ONE `[keyword]` tag representing the best visual icon for that sentence.
+4. {lang_note}
+5. In `"explanation"`, copy the first 1-2 original sentences verbatim with a `[vision]` or topic `[keyword]` tag at the start, and list 3-5 topic keywords in `"explanation_keywords"`.
+6. Output a **Hybrid Format**: a single JSON object followed by coded chart blocks.
+{vocab_hint}
+{chart_rules}
+
+REQUIRED JSON STRUCTURE:
+```json
+{{
+  "title": "Short Document Title",
+  "explanation": "[keyword] Verbatim opening sentence(s) from the original text.",
+  "explanation_keywords": ["keyword1", "keyword2", "keyword3"],
+  "sections": [
+    {{
+      "title": "[keyword] Section Title",
+      "content": "[keyword] Exact original sentence 1. [keyword] Exact original sentence 2.",
+      "bullets": []
+    }}
+  ]
+}}
+```
+
+ORIGINAL TEXT TO ANNOTATE (DO NOT MODIFY ITS WORDS):
 {text[:10000]}
 """
     return {"prompt": prompt.strip()}
@@ -1410,6 +1505,8 @@ def generate_visual_section(section, ai_tier="heuristic"):
 
         content_keywords = get_semantic_keywords_ai(visual['content'], count=5, tier=ai_tier)
         visual['content_icons'] = engine.lookup_many(content_keywords, embed=True)
+        if not visual['title_icons'] and visual['content_icons']:
+            visual['title_icons'] = visual['content_icons'][:2]
 
     # Generate a flowchart from bullets if there are 2+
     if len(visual['bullets']) >= 2:

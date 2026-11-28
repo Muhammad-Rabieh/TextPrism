@@ -520,3 +520,27 @@ def test_no_broken_images_across_app_routes():
                 continue
             asset = client.get(src)
             assert asset.status_code == 200 and len(asset.content) > 0, f"Broken image in {name}: {src} ({asset.status_code})"
+
+
+def test_gui_overlay_only_mode_and_endpoint():
+    """Verify GUI exposes Add Graphics Only (Keep Text), /magic-prompt/graphics-only, and /overlay-html."""
+    from fastapi.testclient import TestClient
+    from src.app import app
+
+    client = TestClient(app)
+    home = client.get("/")
+    assert home.status_code == 200
+    assert 'id="overlay-only-btn"' in home.text
+    assert "Add Graphics Only (Keep Text)" in home.text
+
+    sample = "Photosynthesis converts sunlight into glucose in plant chloroplasts."
+    gp = client.post("/magic-prompt/graphics-only", json={"text": sample, "chart_format": "mermaid", "language": "english"})
+    assert gp.status_code == 200
+    prompt = gp.json()["prompt"]
+    assert "ZERO TEXT MODIFICATION" in prompt
+    assert sample in prompt
+
+    resp = client.post("/overlay-html", data={"text": sample, "theme": "magazine"})
+    assert resp.status_code == 200
+    assert sample in resp.text
+    assert "tp-overlay-container" in resp.text

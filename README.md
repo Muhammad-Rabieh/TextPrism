@@ -124,8 +124,7 @@ git clone https://github.com/Muhammad-Rabieh/TextPrism.git
 cd TextPrism
 
 # Linux / macOS
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv venv && source venv/bin/activate
 
 # Windows (PowerShell)
 # python -m venv venv

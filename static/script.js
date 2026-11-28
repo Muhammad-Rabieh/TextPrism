@@ -21,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
     // Unified Magic Prompt Elements
+    const overlayOnlyBtn = document.getElementById('overlay-only-btn');
     const magicPromptModal = document.getElementById('magic-prompt-modal');
     const magicPromptBtn = document.getElementById('magic-prompt-btn');
     const magicPromptText = document.getElementById('magic-prompt-text');
@@ -93,42 +94,105 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(refreshIndicators, 50);
     setTimeout(refreshIndicators, 300);
 
-    // ── Magic Prompt Workflow (2-Phase) ──
-    if (magicPromptBtn) {
-        magicPromptBtn.addEventListener('click', async () => {
-            const text = textInput.value.trim();
-            if (!text) {
-                textInput.focus();
-                return;
-            }
+    // ── Shared Renderer for /explain and /render-magic HTML ──
+    function renderExplanationResponse(html, sourceText) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        const explanationBody = doc.querySelector('.explanation-wrapper');
+        const styleTag = doc.querySelector('head style');
+        const lightbox = doc.querySelector('#tp-lightbox');
 
-            magicPromptBtn.disabled = true;
-            try {
-                const chartFormatActive = document.querySelector('#chart-format-selector .format-option.active');
-                const chartFormat = chartFormatActive ? chartFormatActive.dataset.value : 'ascii';
-                const styleActive = document.querySelector('#style-selector .format-option.active');
-                const style = styleActive ? styleActive.dataset.value : 'visual';
-                const langActive = document.querySelector('#language-selector .format-option.active');
-                const language = langActive ? langActive.dataset.value : 'english';
+        if (explanationBody) {
+            outputContent.innerHTML =
+                (styleTag ? styleTag.outerHTML : '') +
+                explanationBody.outerHTML +
+                (lightbox ? lightbox.outerHTML : '');
+        } else {
+            outputContent.innerHTML = html;
+        }
 
-                const response = await fetch('/magic-prompt/unified', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text: text, chart_format: chartFormat, style: style, language: language })
+        // Reveal sections & wire interactive lightbox + collapsible headers
+        outputContent.querySelectorAll('.tp-reveal').forEach(el => el.classList.add('is-visible'));
+        outputContent.querySelectorAll('.section-header').forEach(hdr => {
+            hdr.addEventListener('click', () => {
+                const sec = hdr.closest('.section-block');
+                if (sec) sec.classList.toggle('collapsed');
+            });
+        });
+        const dlg = outputContent.querySelector('#tp-lightbox');
+        if (dlg) {
+            const dlgStage = dlg.querySelector('#tp-lightbox-stage');
+            const dlgTitle = dlg.querySelector('#tp-lightbox-title');
+            outputContent.querySelectorAll('.tp-zoomable').forEach(el => {
+                el.addEventListener('click', () => {
+                    if (dlgStage) dlgStage.innerHTML = el.innerHTML;
+                    if (dlgTitle) dlgTitle.textContent = el.dataset.keyword || 'Illustration';
+                    if (typeof dlg.showModal === 'function') dlg.showModal();
                 });
-                const data = await response.json();
+            });
+        }
 
-                if (magicPromptText) {
-                    magicPromptText.textContent = data.prompt;
-                    aiResponseInput.value = ''; // Clear previous
-                    magicPromptModal.style.display = 'flex';
-                }
-            } catch (err) {
-                console.error('Unified Prompt error:', err);
-                alert('Failed to generate prompt.');
-            } finally {
-                magicPromptBtn.disabled = false;
+        document.dispatchEvent(new CustomEvent('mermaid-refresh'));
+
+        lastGeneratedHTML = html;
+        lastVisualSourceText = sourceText;
+        downloadBtn.disabled = false;
+        if (downloadPdfBtn) downloadPdfBtn.disabled = false;
+        downloadMdBtn.disabled = false;
+        copyBtn.disabled = false;
+    }
+
+    // ── Shared AI Magic Prompt Modal Launcher ──
+    async function openMagicPromptModal(endpoint, triggerBtn) {
+        const text = textInput.value.trim();
+        if (!text) {
+            textInput.focus();
+            return;
+        }
+
+        triggerBtn.disabled = true;
+        try {
+            const chartFormatActive = document.querySelector('#chart-format-selector .format-option.active');
+            const chartFormat = chartFormatActive ? chartFormatActive.dataset.value : 'ascii';
+            const styleActive = document.querySelector('#style-selector .format-option.active');
+            const style = styleActive ? styleActive.dataset.value : 'visual';
+            const langActive = document.querySelector('#language-selector .format-option.active');
+            const language = langActive ? langActive.dataset.value : 'english';
+
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: text, chart_format: chartFormat, style: style, language: language })
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${await response.text()}`);
             }
+            const data = await response.json();
+
+            if (magicPromptText) {
+                magicPromptText.textContent = data.prompt;
+                aiResponseInput.value = '';
+                magicPromptModal.style.display = 'flex';
+            }
+        } catch (err) {
+            console.error('Prompt generation error:', err);
+            alert('Failed to generate prompt.');
+        } finally {
+            triggerBtn.disabled = false;
+        }
+    }
+
+    // ── Add Graphics Only (Keep Text — LLM annotates icons & diagrams verbatim) ──
+    if (overlayOnlyBtn) {
+        overlayOnlyBtn.addEventListener('click', () => {
+            openMagicPromptModal('/magic-prompt/graphics-only', overlayOnlyBtn);
+        });
+    }
+
+    // ── Magic Prompt Workflow (Explain & Map with AI) ──
+    if (magicPromptBtn) {
+        magicPromptBtn.addEventListener('click', () => {
+            openMagicPromptModal('/magic-prompt/unified', magicPromptBtn);
         });
     }
 
@@ -317,26 +381,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const response = await fetch('/render-magic', { method: 'POST', body: formData });
             const html = await response.text();
-
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(html, 'text/html');
-            const explanationBody = doc.querySelector('.explanation-wrapper');
-
-            if (explanationBody) {
-                outputContent.innerHTML = explanationBody.innerHTML;
-            } else {
-                outputContent.innerHTML = html;
-            }
-
-            // Trigger Mermaid if present
-            document.dispatchEvent(new CustomEvent('mermaid-refresh'));
-
-            lastGeneratedHTML = html;
-            lastVisualSourceText = json; // Preserve for high-quality export
-            downloadBtn.disabled = false;
-            if (downloadPdfBtn) downloadPdfBtn.disabled = false;
-            downloadMdBtn.disabled = false;
-            copyBtn.disabled = false;
+            renderExplanationResponse(html, json);
             magicPromptModal.style.display = 'none';
             aiResponseInput.value = '';
         } catch (err) {
