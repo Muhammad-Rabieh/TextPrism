@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🔮 TextPrism
+# TextPrism
 
 ### *Turn any plain text into a rich, illustrated, interactive visual explanation — instantly*
 
@@ -14,173 +14,118 @@
 
 ---
 
-## 🎬 What Does TextPrism Actually Do?
+## Visual Showcase
 
-Feed it **any text**. It gives back a **fully-illustrated, themed, interactive HTML page** — icons matched to every concept, Mermaid diagrams auto-generated, animated sections, and a colour theme chosen to match the topic.
+### 1. The Web UI — Paste Text, Get Illustrated Explanations
+![TextPrism Landing Page](assets/readme/landing_page.png)
+
+### 2. Scalable Vector Infographics & Diagrams
+![SVG Diagram Showcase](assets/readme/svg_diagram_example.svg)
+
+### 3. 77k+ Icon Mapping & SHAPE_IT ASCII Frames
+![Icon and ASCII Showcase](assets/readme/ascii_showcase.png)
+
+### 4. Interactive Mermaid Diagrams
+![Mermaid Diagram Showcase](assets/readme/mermaid_showcase.png)
+
+---
+
+## What Does TextPrism Actually Do?
+
+Feed it **any plain text**. It gives back a **fully-illustrated, themed, interactive HTML page** — icons matched to every concept from a 77,944-asset lexicon, Mermaid diagrams auto-generated, animated collapsible sections, and a colour theme chosen to match the topic.
 
 > No design work. No manual icon picking. No formatting. All automatic.
 
-### Before → After
-
-<table>
-<tr>
-<th>📄 You send this plain text</th>
-<th>🌈 TextPrism returns this</th>
-</tr>
-<tr>
-<td valign="top">
-
-```
-Photosynthesis is the process by
-which plants use sunlight, water
-and carbon dioxide to produce
-oxygen and glucose. It occurs
-in the chloroplasts of plant
-cells using the green pigment
-chlorophyll.
-```
-
-</td>
-<td valign="top">
-
-```
-╭──────────────────────────────────╮
-│ 🌿  PHOTOSYNTHESIS               │
-│      ━━━━━━━━━━━━━━━━━━━━━━━━━   │
-│                                  │
-│  🌿  Theme: forest (auto-picked) │
-│  🎨  Accent colour: #27ae60      │
-│                                  │
-│ ▼ Light Reactions           [▾]  │
-│   🌊 icon  Water splits → O₂    │
-│   ⚡ icon  ATP is synthesized    │
-│   ☀️ icon  Photons absorbed      │
-│                                  │
-│ ▼ Calvin Cycle              [▾]  │
-│   🧪 icon  CO₂ fixed to sugars  │
-│   🍬 icon  Glucose produced      │
-│                                  │
-│ ┌── Mermaid diagram ──────────┐  │
-│ │ flowchart LR                │  │
-│ │  Sun-->Leaf-->ATP-->Glucose  │  │
-│ └─────────────────────────────┘  │
-│                                  │
-│ [🔍 click any icon to zoom]      │
-│ [sections collapse on click]     │
-│ [fades in as you scroll]         │
-╰──────────────────────────────────╯
-```
-
-</td>
-</tr>
-</table>
-
 ---
 
-## ✨ What You Actually Get in the Output
+## 7-Layer Visual Richness Pipeline
 
-Every TextPrism response is built from **7 stacked visual layers**:
+Every TextPrism output is built from **7 stacked visual layers**:
 
 | Layer | What it adds to your output |
 |:---:|---|
-| **L1** 🔡 | **77k-word lexicon** hints injected into the LLM prompt so it picks vivid, illustratable words |
-| **L2** ✨ | **Vibrancy engine** — dull synonyms swapped for vivid alternatives before rendering |
-| **L3** 🖼️ | **Hero SVG illustration** (136 px) at the top of every section, matched to the topic |
-| **L4** 🖱️ | **Interactive UI** — scroll fade-in, hover zoom, click-to-zoom lightbox, Mermaid zoom controls |
-| **L5** 🎨 | **Topic-adaptive colour theme** — auto-selected from 8 palettes based on the text content |
-| **L6** 📰 | **Magazine layout variants** — hero-left, diagram-top, callout-split, assigned per section |
-| **L7** 📦 | **SDK overlay** — non-destructive: your original bytes are always preserved byte-for-byte |
+| **L1** | **77k-word lexicon hints** injected into the LLM prompt so it picks vivid, illustratable words |
+| **L2** | **Vibrancy engine** — dull synonyms swapped for vivid alternatives before rendering |
+| **L3** | **Hero SVG illustration** (136 px) at the top of every section, matched to the topic |
+| **L4** | **Interactive UI** — scroll fade-in, hover zoom, click-to-zoom lightbox, Mermaid zoom controls |
+| **L5** | **Topic-adaptive colour theme** — auto-selected from 8 palettes based on the text content |
+| **L6** | **Magazine layout variants** — `hero-left`, `diagram-top`, `callout-split` assigned per section |
+| **L7** | **SDK overlay** — non-destructive: your original bytes are always preserved byte-for-byte |
 
 ---
 
-## 🎨 8 Auto-Selected Colour Themes
+## 8 Auto-Selected Colour Themes
 
-TextPrism reads the topic and picks the right look — no config needed:
+TextPrism reads the topic and picks the right palette automatically:
 
 | Theme | Trigger keywords | Accent colour |
-|---|---|:---:|
-| 🩸 **crimson** | blood · heart · medicine · surgery | `#c0392b` |
-| 🌲 **forest** | plant · ecology · biology · nature | `#27ae60` |
-| 💻 **cyber** | code · network · software · AI · data | `#2980b9` |
-| ⚗️ **lab** | chemistry · atom · reaction · element | `#8e44ad` |
-| 🌌 **cosmos** | space · galaxy · orbit · star · universe | `#1a1a2e` |
-| 🏆 **gold** | history · civilization · culture · empire | `#f39c12` |
-| 🏥 **clinical** | health · anatomy · clinical · body | `#16a085` |
-| ✨ **vibrant** | *(default for everything else)* | `#e91e63` |
+|---|---|---|
+| **crimson** | blood, heart, medicine, surgery | `#c0392b` |
+| **forest** | plant, ecology, biology, nature | `#27ae60` |
+| **cyber** | code, network, software, AI, data | `#2980b9` |
+| **lab** | chemistry, atom, reaction, element | `#8e44ad` |
+| **cosmos** | space, galaxy, orbit, star, universe | `#1a1a2e` |
+| **gold** | history, civilization, culture, empire | `#f39c12` |
+| **clinical** | health, anatomy, clinical, body | `#16a085` |
+| **vibrant** | *(default for everything else)* | `#e91e63` |
 
 ---
 
-## 🔄 How the Full Pipeline Works
+## How the Full Pipeline Works
 
 ```
-  Your text                                     Illustrated output
-  ─────────                                     ──────────────────
-
-  "The human heart pumps blood                  🩸 crimson theme (auto)
-   through four chambers..."        ──────▶     🫀 Hero heart SVG (136px)
-                                                📊 Mermaid diagram
-                                                [▾] Collapsible sections
-                                                🔍 Click-to-zoom icons
-                                                ✨ Scroll fade-in animations
-```
-
-**Two integration paths:**
-
-```
- PATH A — Human uses the web UI
- ───────────────────────────────────────────────────
-  Browser  ──▶  POST /explain  ──▶  HTML page
-                (paste text,         (all 7 layers)
+ PATH A — Human uses the Web UI
+ ──────────────────────────────────────────────────────────
+  Browser  -->  POST /explain  -->  Illustrated HTML Page
+                (paste text,        (all 7 visual layers)
                  pick language)
 
 
  PATH B — LLM uses TextPrism as a tool
- ───────────────────────────────────────────────────
+ ──────────────────────────────────────────────────────────
   Your text
-     │
-     ▼
-  POST /magic-prompt/unified          ← TextPrism builds the prompt
-     │  returns: LLM-ready prompt       (with 150 visual keyword hints)
-     ▼
-  Your LLM  (Gemini / GPT / Claude)
-     │  returns: hybrid-format text
-     ▼
-  POST /render-magic                  ← TextPrism renders the response
-     │  returns: illustrated HTML
-     ▼
-  🌈 Full visual page — icons, diagrams, themes, animations
+     |
+     v
+  POST /magic-prompt/unified         <-- TextPrism builds the prompt
+     |  returns: LLM-ready prompt        (with 150 visual keyword hints)
+     v
+  Your LLM (Gemini / GPT / Claude)
+     |  returns: hybrid-format text
+     v
+  POST /render-magic                 <-- TextPrism renders the response
+     |  returns: illustrated HTML
+     v
+  Full visual page — icons, diagrams, themes, animations
 ```
 
 ---
 
-## 📦 Visual Lexicon — 77,944 Assets
+## Visual Lexicon — 77,944 Assets
 
 | Asset type | Count | Format |
 |---|---:|---|
-| 🎨 Clipart SVG keywords | **76,906** | `.svg` files |
-| 😀 Emoji mappings | **328** | Unicode chars |
-| 🔷 Heroicons | **710** | Inline SVG |
+| Clipart SVG keywords | **76,906** | `.svg` files |
+| Emoji mappings | **328** | Unicode / OpenMoji PNG |
+| Heroicons | **710** | Inline SVG |
 | **Total searchable vocabulary** | **77,944** | — |
 
 > When the `data/` folder is absent the SDK silently falls back to Unicode emoji — no crashes, no config.
 
 ---
 
-## 🚀 Get Started in 2 Minutes
+## Get Started in 2 Minutes
 
-### 🌐 Web UI (full visual experience)
+### Web UI (full visual experience)
 
 ```bash
-git clone https://github.com/yourname/textprism.git && cd textprism
+git clone https://github.com/Muhammad-Rabieh/TextPrism.git && cd TextPrism
 pip install -r requirements.txt
 export GEMINI_API_KEY=your_key_here
 uvicorn src.app:app --reload --port 8000
-# → open http://localhost:8000, paste any text, hit Go
+# -> open http://localhost:8000, paste any text, hit Go
 ```
 
----
-
-### 🐍 Python SDK (zero server, zero LLM key needed)
+### Python SDK (zero server, zero LLM key needed)
 
 ```python
 from textprism import overlay
@@ -191,16 +136,16 @@ It beats approximately 72 times per minute at rest."""
 
 result = overlay(text)
 
-# Original is ALWAYS preserved byte-for-byte — guaranteed
-assert result.original_text == text               # ✅
+# Original is ALWAYS preserved byte-for-byte
+assert result.original_text == text
 
 # Render in any format or theme
-result.to_html(theme="magazine")     # 🌈 full illustrated HTML
-result.to_html(theme="dark")         # 🌑 dark mode
-result.to_html(theme="dashboard")    # 📊 dashboard style
-result.to_html(theme="minimal")      # 🧊 clean minimal
-result.to_markdown()                 # 📝 emoji-rich Markdown
-result.to_json_map()                 # 🗂️  structured JSON
+result.to_html(theme="magazine")     # full illustrated HTML
+result.to_html(theme="dark")         # dark mode
+result.to_html(theme="dashboard")    # dashboard style
+result.to_html(theme="minimal")      # clean minimal
+result.to_markdown()                 # Markdown with visual annotations
+result.to_json_map()                 # structured JSON
 
 # LLM can attach custom diagrams per paragraph
 result = overlay(
@@ -214,27 +159,21 @@ result = overlay(
 )
 ```
 
----
-
-### 💻 Command Line
+### Command Line
 
 ```bash
-# File → illustrated HTML
+# File -> illustrated HTML
 textprism overlay report.txt -f html --theme dark -o report.html
 
-# Stdin → Markdown
+# Stdin -> Markdown
 echo "Black holes warp spacetime so severely that escape velocity exceeds c." \
   | textprism overlay - -f markdown
 
 # Look up an icon for any word
 textprism lookup rocket
-# → {"type": "openmoji", "src": "data:image/png;base64,..."}
 
 # Generate ASCII art shapes
 textprism shape "Input -> Process -> Output" --kind flowchart
-# → ┌─────────┐    ┌─────────┐    ┌─────────┐
-#   │  Input  │───▶│ Process │───▶│  Output │
-#   └─────────┘    └─────────┘    └─────────┘
 
 # Show full lexicon stats
 textprism stats
@@ -242,100 +181,72 @@ textprism stats
 
 ---
 
-## 🗂️ Project Structure
+## Project Structure
 
 ```
 TextPrism/
-├── 🌐 src/
-│   ├── app.py              ← FastAPI (12 routes: explain · shape-it · render-magic · export · …)
-│   ├── emoji_engine.py     ← 77k-asset lookup, vibrancy upgrade, inline SVG, L1 vocab injection
-│   └── llm_client.py       ← Gemini API wrapper
-│
-├── 📦 textprism/           ← pip-installable SDK (only requires pyfiglet)
-│   ├── core.py             ← Text → VisualDoc pipeline
-│   ├── overlay.py          ← Non-destructive OverlayResult (byte-identity guarantee)
-│   ├── ascii_art.py        ← SHAPE_IT engine: 8 shape kinds
-│   ├── cli.py              ← CLI: overlay · lookup · shape · stats
-│   └── renderers/
-│       ├── html.py         ← 4 HTML themes + topic-adaptive accents + hero icons + lightbox
-│       ├── markdown.py     ← Emoji-rich Markdown
-│       └── json_map.py     ← Structured JSON
-│
-├── 🎨 templates/
-│   └── explanation.html    ← Full visual UI: hero SVGs · scroll animations · lightbox
-│                             · Mermaid zoom (+/-/1:1) · collapsible sections · RTL · print CSS
-│
-├── 📚 data/                ← 1.3 GB Visual Lexicon (optional — SDK falls back without it)
-│   ├── clipart_index.json  ← 76,906 SVG keywords
-│   ├── emoji_index.json    ← 328 emoji
-│   └── heroicon_index.json ← 710 Heroicons
-│
-├── 🧪 tests/
-│   ├── test_comprehensive_suite.py   ← 57 unit tests (SDK, shapes, routes, visual richness)
-│   ├── test_sdk_overlay.py           ← SDK + overlay + all 4 themes
-│   ├── test_docs_consistency.py      ← Docs integrity + no broken links
-│   └── test_live_comprehensive.py    ← 89 live HTTP tests (A–F: human, LLM, icons, edges)
-│
-└── 📖 docs/
-    ├── CODE_MAP.md              ← Every file, class, and function
-    ├── PROGRESS.md              ← Phase-by-phase development log
-    └── VISUAL_RICHNESS_PLAN.md  ← The 7-layer visual system design
+├── src/
+│   ├── app.py              <- FastAPI server (explain, shape-it, render-magic, export, ...)
+│   ├── emoji_engine.py     <- 77k-asset lookup, vibrancy upgrade, inline SVG, L1 vocab injection
+│   └── llm_client.py       <- Gemini API wrapper
+├── textprism/              <- pip-installable SDK (only requires pyfiglet)
+│   ├── core.py             <- Text -> VisualDoc pipeline
+│   ├── overlay.py          <- Non-destructive OverlayResult (byte-identity guarantee)
+│   ├── ascii_art.py        <- SHAPE_IT engine: 8 shape kinds
+│   ├── cli.py              <- CLI: overlay, lookup, shape, stats
+│   └── renderers/          <- html (4 themes), markdown, json_map
+├── templates/
+│   └── explanation.html    <- Full visual UI (hero SVGs, scroll animations, lightbox, Mermaid zoom)
+├── data/                   <- 1.3 GB Visual Lexicon (optional — SDK falls back without it)
+├── tests/                  <- Unit, SDK, docs consistency, and live HTTP integration tests
+└── docs/                   <- CODE_MAP, PROGRESS, VISUAL_RICHNESS_PLAN, LAUNCH_GUIDE
 ```
 
 ---
 
-## 🧪 Run the Tests
+## Run the Tests
 
 ```bash
-# Unit tests — 57 checks, no server needed, ~6 s
+# Unit & docs tests — 57 checks, offline
 ./venv/bin/python3 -m pytest tests/test_comprehensive_suite.py \
                               tests/test_sdk_overlay.py \
                               tests/test_docs_consistency.py -v
 
-# Live integration tests — 89 checks across all routes, starts server automatically
+# Live integration tests — 89 checks across all routes (starts server automatically)
 ./venv/bin/python3 tests/test_live_comprehensive.py
 ```
 
-> **Last result:** 57 / 57 unit ✅ · 89 / 89 live ✅
-
 ---
 
-## 🤖 LLM & Agent Integration
+## LLM & Agent Integration
 
-TextPrism is designed to be called **by** an LLM as a tool. See [`LLM_GUIDE.md`](LLM_GUIDE.md) for the full API contract, prompt templates, and annotated examples.
+TextPrism is designed to be called **by** an LLM as a tool. See [`LLM_GUIDE.md`](LLM_GUIDE.md) for the full API contract, prompt templates, and annotated examples, and [`llms.txt`](llms.txt) / [`AGENTS.md`](AGENTS.md) for machine-readable agent instructions.
 
 ```python
-# Minimal LLM tool pattern
-from textprism import overlay    # uses textprism.overlay internally
+# Minimal LLM tool pattern (textprism.overlay)
+from textprism import overlay
 result = overlay(llm_output_text)
 return result.to_html(theme="magazine")   # or "dark" | "dashboard" | "minimal"
 ```
 
 ---
 
-## 📖 Documentation
+## Documentation
 
 | File | Contents |
 |---|---|
 | [`LLM_GUIDE.md`](LLM_GUIDE.md) | API contract, prompt templates, SDK examples for LLMs |
+| [`llms.txt`](llms.txt) | Machine-readable repository summary for LLMs |
+| [`AGENTS.md`](AGENTS.md) | Instructions for AI coding agents |
 | [`docs/CODE_MAP.md`](docs/CODE_MAP.md) | Every file, class, and function explained |
 | [`docs/PROGRESS.md`](docs/PROGRESS.md) | Phase-by-phase development history |
 | [`docs/VISUAL_RICHNESS_PLAN.md`](docs/VISUAL_RICHNESS_PLAN.md) | The 7-layer visual richness system |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute and run tests |
 
 ---
 
-## 📄 License
+## License
 
 **GNU General Public License v3.0** — see [LICENSE](LICENSE)
 
 Free to use, study, modify, and distribute under the same license.
-
----
-
-<div align="center">
-
-**TextPrism** — *every word deserves a picture*
-
-`text in` &nbsp;→&nbsp; 🔮 &nbsp;→&nbsp; `visual understanding out`
-
-</div>

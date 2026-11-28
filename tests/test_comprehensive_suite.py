@@ -498,3 +498,25 @@ class TestVisualRichnessEnhancements:
         assert "onload=" not in sanitized
         assert '<circle r="5"/>' in sanitized
 
+
+
+def test_no_broken_images_across_app_routes():
+    """Verify every local <img> src rendered by /, /explain, and /render-magic returns HTTP 200."""
+    import re
+    from fastapi.testclient import TestClient
+    from src.app import app
+
+    client = TestClient(app)
+    responses = [
+        ("GET /", client.get("/")),
+        ("POST /explain", client.post("/explain", data={"text": "The human heart pumps blood. Photosynthesis uses sunlight.", "language": "english"})),
+        ("POST /render-magic", client.post("/render-magic", data={"data": "TITLE: Heart [heart, blood]\nEXPLANATION: Pumps blood.\nSECTION: Chambers [heart]\nFour chambers work together. [blood]", "language": "english"})),
+    ]
+    for name, resp in responses:
+        assert resp.status_code == 200, f"{name} failed with {resp.status_code}"
+        srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', resp.text)
+        for src in srcs:
+            if src.startswith(("data:", "http://", "https://")):
+                continue
+            asset = client.get(src)
+            assert asset.status_code == 200 and len(asset.content) > 0, f"Broken image in {name}: {src} ({asset.status_code})"

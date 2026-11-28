@@ -94,3 +94,17 @@ def test_plans_and_progress_reflect_implemented_status():
 
     rich_plan = (PROJECT_ROOT / "docs" / "VISUAL_RICHNESS_PLAN.md").read_text(encoding="utf-8")
     assert "Implemented" in rich_plan
+
+
+def test_readme_images_exist_and_non_empty():
+    """Ensure every local image referenced in README.md exists and is non-empty."""
+    import re
+    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    imgs = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)
+    assert len(imgs) >= 4, "README should showcase local visual assets"
+    for target in imgs:
+        if target.startswith(("http://", "https://")):
+            continue
+        p = PROJECT_ROOT / target
+        assert p.exists(), f"Missing README image: {target}"
+        assert p.stat().st_size > 0, f"Empty README image: {target}"
