@@ -9,9 +9,42 @@ description = "Visual Lexicon & Non-Destructive Graphics Overlay SDK for Semanti
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
 requires-python = ">=3.9"
+keywords = [
+    "llm",
+    "visualization",
+    "nlp",
+    "mermaid",
+    "ascii-art",
+    "icons",
+    "svg",
+    "fastapi",
+    "text-to-visual",
+    "generative-ai",
+    "overlay",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Visualization",
+    "Topic :: Text Processing :: Markup :: HTML",
+]
 dependencies = [
     "pyfiglet>=0.8.post1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Muhammad-Rabieh/TextPrism"
+Repository = "https://github.com/Muhammad-Rabieh/TextPrism"
+Documentation = "https://github.com/Muhammad-Rabieh/TextPrism/blob/main/LLM_GUIDE.md"
+Issues = "https://github.com/Muhammad-Rabieh/TextPrism/issues"
 
 [project.optional-dependencies]
 server = [

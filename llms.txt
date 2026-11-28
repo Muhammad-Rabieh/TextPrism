@@ -1,0 +1,37 @@
+# TextPrism
+
+> Turn any plain text into a rich, illustrated, interactive visual explanation — via Python SDK, CLI, or FastAPI REST API — while preserving the original text byte-for-byte.
+
+TextPrism maps concepts and sentences to a 77,944-asset Visual Lexicon (clipart SVGs, Unicode emoji, Heroicons), generates SHAPE_IT ASCII art and Mermaid diagrams, selects topic-adaptive color themes, and renders interactive HTML (lightbox, scroll animations, collapsible sections, Mermaid zoom) or Markdown/JSON overlays.
+
+## Quickstart (Python SDK — Zero Server Required)
+
+```python
+import textprism
+
+result = textprism.overlay("The human heart pumps oxygenated blood through four chambers.")
+assert result.original_text == "The human heart pumps oxygenated blood through four chambers."
+
+html = result.to_html(theme="magazine")   # themes: magazine | dark | dashboard | minimal
+md = result.to_markdown()
+data = result.to_json()
+```
+
+Install: `pip install git+https://github.com/Muhammad-Rabieh/TextPrism.git` (only dependency: `pyfiglet`; falls back to Unicode emoji automatically when `data/` is absent).
+
+## HTTP API (FastAPI)
+
+- `POST /magic-prompt/unified` — Generate an LLM-ready prompt with 150 preferred visual keywords from the lexicon.
+- `POST /render-magic` — Render LLM hybrid output (`TITLE:`, `SECTION:`, `[CHART: mermaid]`, `[SHAPE_IT: ...]`) into interactive HTML.
+- `POST /explain` — Convert plain text directly into an illustrated HTML explanation.
+- `POST /shape-it` — Generate ASCII art (`box`, `titled_box`, `banner`, `callout`, `flowchart`, `vertical_flow`, `hierarchy`, `arrow`).
+- `GET /lookup/{word}` — Look up visual icon asset for a keyword.
+- `GET /lexicon` — Return Visual Lexicon vocabulary counts.
+
+## Documentation
+
+- [LLM Quickstart Guide](LLM_GUIDE.md): Complete SDK & annotation contract for LLMs and agents.
+- [README](README.md): Overview, visual demo, themes, and CLI usage.
+- [Code Map](docs/CODE_MAP.md): File-by-file architecture reference.
+- [Visual Richness Plan](docs/VISUAL_RICHNESS_PLAN.md): 7-layer visual enhancement pipeline.
+- [Contributing](CONTRIBUTING.md): Contributor setup and test commands.
