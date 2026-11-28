@@ -113,17 +113,44 @@ TextPrism reads the topic and picks the right palette automatically:
 
 ---
 
-## Get Started in 2 Minutes
+## Run Locally in 3 Steps (For Humans)
 
-### Web UI (full visual experience)
+**No API key required to start!** TextPrism works out of the box with its local 77k-asset Visual Lexicon, and also lets you copy-paste prompts to/from any free AI chat (ChatGPT, Claude, Gemini).
+
+### 1. Clone & create a virtual environment
 
 ```bash
-git clone https://github.com/Muhammad-Rabieh/TextPrism.git && cd TextPrism
-pip install -r requirements.txt
-export GEMINI_API_KEY=your_key_here
-uvicorn src.app:app --reload --port 8000
-# -> open http://localhost:8000, paste any text, hit Go
+git clone https://github.com/Muhammad-Rabieh/TextPrism.git
+cd TextPrism
+
+# Linux / macOS
+python3 -m venv venv
+source venv/bin/activate
+
+# Windows (PowerShell)
+# python -m venv venv
+# .\venv\Scripts\Activate.ps1
 ```
+
+### 2. Install dependencies
+
+```bash
+pip install -r requirements.txt
+
+# Optional: only needed if you want PDF export
+playwright install chromium
+```
+
+### 3. Start the app & open your browser
+
+```bash
+python -m src.app
+```
+
+Now open **[http://localhost:8000](http://localhost:8000)** in your browser:
+1. **Instant Visual Mode:** Paste any text, choose a language, and click **Explain**.
+2. **AI Magic Mode (no API key needed):** Click **Generate Magic Prompt**, copy it into ChatGPT / Claude / Gemini, paste the reply back into TextPrism, and render.
+3. **Optional Auto-AI (`.env`):** Copy `.env.example` to `.env` and add `GEMINI_API_KEY` or `OLLAMA_HOST` if you want one-click automatic AI generation.
 
 ### Python SDK (zero server, zero LLM key needed)
 
