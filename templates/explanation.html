@@ -478,6 +478,14 @@
         }
         .icon-sentence-wrap:hover::after { opacity: 1; }
         .icon-bullet img, .icon-bullet svg { width: 24px; height: 24px; object-fit: contain; }
+        .tp-unicode-icon {
+            display: inline-flex; align-items: center; justify-content: center;
+            line-height: 1; font-size: 1.5rem;
+        }
+        .icon-hero-wrap .tp-unicode-icon { font-size: 4.5rem; }
+        .icon-title .tp-unicode-icon { font-size: 2.2rem; }
+        .icon-sentence-wrap .tp-unicode-icon { font-size: 1.75rem; }
+        .icon-bullet .tp-unicode-icon { font-size: 1.15rem; }
 
         /* ─── Magazine Layout Variants ─────────────────────────────── */
         .section-block {
@@ -546,8 +554,8 @@
                 {% for icon in title_icons %}
                 {% if icon.type != 'none' %}
                 <span class="icon-chip">
-                    <img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
-                        alt="{{ icon.keyword }}" title="{{ icon.keyword }}">
+                    {% if icon.type == 'unicode' and icon.char %}<span class="tp-unicode-icon" title="{{ icon.keyword }}">{{ icon.char }}</span>{% elif icon.svg_markup %}{{ icon.svg_markup | safe }}{% else %}<img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
+                        alt="{{ icon.keyword }}" title="{{ icon.keyword }}">{% endif %}
                 </span>
                 {% endif %}
                 {% endfor %}
@@ -567,8 +575,8 @@
                 {% for icon in explanation_icons %}
                 {% if icon.type != 'none' %}
                 <span class="icon-chip">
-                    <img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
-                        alt="{{ icon.keyword }}" title="{{ icon.keyword }}">
+                    {% if icon.type == 'unicode' and icon.char %}<span class="tp-unicode-icon" title="{{ icon.keyword }}">{{ icon.char }}</span>{% elif icon.svg_markup %}{{ icon.svg_markup | safe }}{% else %}<img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
+                        alt="{{ icon.keyword }}" title="{{ icon.keyword }}">{% endif %}
                 </span>
                 {% endif %}
                 {% endfor %}
@@ -592,7 +600,7 @@
                 {% for icon in section.title_icons %}
                 {% if icon.type != 'none' %}
                 <span class="icon-title">
-                    {% if icon.svg_markup %}{{ icon.svg_markup | safe }}{% else %}<img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}" alt="{{ icon.keyword }}">{% endif %}
+                    {% if icon.type == 'unicode' and icon.char %}<span class="tp-unicode-icon" title="{{ icon.keyword }}">{{ icon.char }}</span>{% elif icon.svg_markup %}{{ icon.svg_markup | safe }}{% else %}<img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}" alt="{{ icon.keyword }}">{% endif %}
                 </span>
                 {% endif %}
                 {% endfor %}
@@ -607,7 +615,7 @@
             {% if hero_icon %}
             <div class="section-hero-row">
                 <div class="icon-hero-wrap tp-zoomable" data-keyword="{{ hero_icon.keyword }}" title="Click to zoom: {{ hero_icon.keyword }}">
-                    {% if hero_icon.svg_markup %}{{ hero_icon.svg_markup | safe }}{% else %}<img src="{% if hero_icon.src %}{{ hero_icon.src }}{% else %}/{{ hero_icon.path }}{% endif %}" alt="{{ hero_icon.keyword }}">{% endif %}
+                    {% if hero_icon.type == 'unicode' and hero_icon.char %}<span class="tp-unicode-icon" title="{{ hero_icon.keyword }}">{{ hero_icon.char }}</span>{% elif hero_icon.svg_markup %}{{ hero_icon.svg_markup | safe }}{% else %}<img src="{% if hero_icon.src %}{{ hero_icon.src }}{% else %}/{{ hero_icon.path }}{% endif %}" alt="{{ hero_icon.keyword }}">{% endif %}
                 </div>
                 <div style="flex:1; min-width: 0;">
             {% endif %}
@@ -643,7 +651,7 @@
                         <div style="display: flex; align-items: flex-start; gap: 16px;">
                             {% if sent.icon and sent.icon.type != 'none' %}
                             <span class="icon-sentence-wrap tp-zoomable" data-keyword="{{ sent.icon.keyword }}">
-                                {% if sent.icon.svg_markup %}{{ sent.icon.svg_markup | safe }}{% else %}<img src="{% if sent.icon.src %}{{ sent.icon.src }}{% else %}/{{ sent.icon.path }}{% endif %}" alt="{{ sent.icon.keyword }}" class="sentence-icon">{% endif %}
+                                {% if sent.icon.type == 'unicode' and sent.icon.char %}<span class="tp-unicode-icon" title="{{ sent.icon.keyword }}">{{ sent.icon.char }}</span>{% elif sent.icon.svg_markup %}{{ sent.icon.svg_markup | safe }}{% else %}<img src="{% if sent.icon.src %}{{ sent.icon.src }}{% else %}/{{ sent.icon.path }}{% endif %}" alt="{{ sent.icon.keyword }}" class="sentence-icon">{% endif %}
                             </span>
                             {% endif %}
                             <p class="sentence-text">{{ sent.text }}</p>
@@ -677,8 +685,8 @@
                 {% for icon in section.content_icons %}
                 {% if icon.type != 'none' %}
                 <span class="mini-icon">
-                    <img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
-                        alt="{{ icon.keyword }}" title="{{ icon.keyword }}">
+                    {% if icon.type == 'unicode' and icon.char %}<span class="tp-unicode-icon" title="{{ icon.keyword }}">{{ icon.char }}</span>{% elif icon.svg_markup %}{{ icon.svg_markup | safe }}{% else %}<img src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
+                        alt="{{ icon.keyword }}" title="{{ icon.keyword }}">{% endif %}
                 </span>
                 {% endif %}
                 {% endfor %}
@@ -690,9 +698,9 @@
                 {% for bullet in section.bullets %}
                 <li>
                     {% if section.bullet_icons and loop.index0 < section.bullet_icons|length %} {% for icon in
-                        section.bullet_icons[loop.index0] %} {% if icon.type !='none' %} <span class="icon-bullet"><img
+                        section.bullet_icons[loop.index0] %} {% if icon.type !='none' %} <span class="icon-bullet">{% if icon.type == 'unicode' and icon.char %}<span class="tp-unicode-icon" title="{{ icon.keyword }}">{{ icon.char }}</span>{% elif icon.svg_markup %}{{ icon.svg_markup | safe }}{% else %}<img
                         src="{% if icon.src %}{{ icon.src }}{% else %}/{{ icon.path }}{% endif %}"
-                        alt="{{ icon.keyword }}"></span>
+                        alt="{{ icon.keyword }}">{% endif %}</span>
                         {% endif %}
                         {% endfor %}
                         {% endif %}

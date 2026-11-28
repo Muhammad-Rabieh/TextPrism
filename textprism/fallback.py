@@ -99,7 +99,54 @@ EMOJI_FALLBACK = {
     "health": "🏥", "medical": "⚕️", "medicine": "💊", "hospital": "🏥",
     "happy": "😊", "sad": "😢", "angry": "😠", "love": "❤️",
     "fear": "😨", "surprise": "😮", "joy": "😄",
+
+    # Extended CS, DevOps, Space, Science, Legal & Abstract Concepts
+    "kubernetes": "☸️", "container": "📦", "cluster": "🖥️", "pod": "🫛",
+    "deploy": "🚀", "deployment": "🚀", "node": "🟢", "service": "⚙️",
+    "state": "🔄", "desired": "🎯", "scale": "📈", "scaling": "📈",
+    "solar": "☀️", "planet": "🪐", "mercury": "☿️", "venus": "♀️",
+    "mars": "♂️", "jupiter": "🪐", "saturn": "🪐", "orbit": "🛸",
+    "galaxy": "🌌", "universe": "🌌", "space": "🚀", "gravity": "🍎",
+    "quantum": "⚛️", "neural": "🧠", "photosynthesis": "🌿", "biology": "🧬",
+    "gene": "🧬", "protein": "🧬", "evolution": "🧬", "climate": "🌍",
+    "policy": "📜", "legal": "⚖️", "law": "⚖️", "rule": "📏",
+    "regulation": "⚖️", "compliance": "✅", "consent": "🤝", "rights": "⚖️",
+    "collect": "📥", "collection": "📥", "information": "ℹ️", "personal": "👤",
+    "third": "🔗", "party": "🤝", "share": "🔗", "access": "🔑",
+    "process": "⚙️", "method": "🧭", "technique": "🛠️", "system": "🖥️",
+    "model": "🧩", "theory": "💡", "concept": "💡", "principle": "📐",
+    "structure": "🏗️", "function": "⚡", "variable": "🔢", "array": "📊",
+    "matrix": "🔢", "vector": "➡️", "probability": "🎲", "statistics": "📊",
+    "economy": "💹", "market": "📈", "revenue": "💰", "profit": "💰",
+    "strategy": "♟️", "workflow": "🔄", "result": "🎯", "effect": "💥",
+    "cause": "🔍", "problem": "❓", "solution": "💡", "example": "📌",
+    "change": "🔄", "value": "💎", "input": "📥", "output": "📤",
+    "signal": "📡", "wave": "🌊", "frequency": "📻", "circuit": "🔌",
+    "voltage": "⚡", "temperature": "🌡️", "pressure": "🗜️", "force": "💪",
+    "velocity": "💨", "energy": "⚡", "power": "⚡", "light": "💡",
+    "sound": "🔊", "history": "🏛️", "culture": "🎭", "language": "🗣️",
 }
+
+
+def _stem_candidates(w: str) -> list:
+    """Generate simple morphological stem candidates for a lowercase word."""
+    candidates = [w]
+    if len(w) > 4 and w.endswith("ies"):
+        candidates.append(w[:-3] + "y")
+    if len(w) > 4 and w.endswith("es"):
+        candidates.append(w[:-2])
+    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        candidates.append(w[:-1])
+    if len(w) > 5 and w.endswith("ing"):
+        candidates.append(w[:-3])
+        candidates.append(w[:-3] + "e")
+    if len(w) > 4 and w.endswith("ed"):
+        candidates.append(w[:-2])
+        candidates.append(w[:-1])
+    if len(w) > 5 and w.endswith("tion"):
+        candidates.append(w[:-4])
+        candidates.append(w[:-4] + "te")
+    return candidates
 
 
 def fallback_lookup(word: str) -> dict:
@@ -108,20 +155,21 @@ def fallback_lookup(word: str) -> dict:
     Returns a standardized icon dict compatible with EmojiEngine.lookup().
     """
     w = word.lower().strip()
-    if w in EMOJI_FALLBACK:
-        return {
-            "type": "unicode",
-            "char": EMOJI_FALLBACK[w],
-            "keyword": w,
-            "match": "exact",
-            "filename": None,
-            "path": None,
-            "src": None,
-        }
+    for cand in _stem_candidates(w):
+        if cand in EMOJI_FALLBACK:
+            return {
+                "type": "unicode",
+                "char": EMOJI_FALLBACK[cand],
+                "keyword": cand,
+                "match": "exact" if cand == w else "partial",
+                "filename": None,
+                "path": None,
+                "src": None,
+            }
 
     # Simple substring / stem match (e.g. "rockets" -> "rocket", "databases" -> "database")
     for key, char in EMOJI_FALLBACK.items():
-        if len(w) >= 3 and (w.startswith(key) or key.startswith(w)):
+        if len(w) >= 4 and len(key) >= 4 and (w.startswith(key) or key.startswith(w)):
             return {
                 "type": "unicode",
                 "char": char,

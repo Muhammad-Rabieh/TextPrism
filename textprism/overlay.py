@@ -129,25 +129,40 @@ def build_overlay(
     for sl in slices:
         custom = custom_by_para.get(sl.index, {})
 
-        # Keywords: use custom if provided, else auto-extract
-        keywords = custom.get("keywords")
-        if keywords is None:
-            keywords = prism.extract_keywords(sl.text, max_keywords=max_icons_per_paragraph)
-
-        icons = []
-        for kw in keywords:
-            icon = prism.lookup(kw, embed=embed_icons)
-            if icon.get("type") != "none":
-                icons.append(icon)
+        # Keywords: use custom if provided, else auto-extract and keep those with icons
+        custom_kws = custom.get("keywords")
+        if custom_kws is not None:
+            keywords = list(custom_kws)
+            icons = []
+            for kw in keywords:
+                icon = prism.lookup(kw, embed=embed_icons)
+                if icon.get("type") != "none":
+                    icons.append(icon)
+        else:
+            candidates = prism.extract_keywords(sl.text, max_keywords=max(12, max_icons_per_paragraph * 4))
+            keywords = []
+            icons = []
+            for kw in candidates:
+                icon = prism.lookup(kw, embed=embed_icons)
+                if icon.get("type") != "none":
+                    keywords.append(kw)
+                    icons.append(icon)
+                    if len(icons) >= max_icons_per_paragraph:
+                        break
+            if not keywords:
+                keywords = candidates[:max_icons_per_paragraph]
 
         ascii_box = custom.get("ascii_box", "")
         if not ascii_box and include_ascii and not custom.get("mermaid") and not custom.get("svg"):
-            # Build a compact non-destructive callout/box summarizing key concepts
-            preview = " ".join(sl.text.split())
-            if len(preview) > 64:
-                preview = preview[:61] + "..."
-            if preview:
-                ascii_box = prism.shape(preview, kind="callout")
+            # Auto-select flowcharts for step sequences, or callout boxes for prose
+            if "->" in sl.text or "→" in sl.text:
+                ascii_box = prism.shape(sl.text.strip(), kind="flowchart")
+            else:
+                preview = " ".join(sl.text.split())
+                if len(preview) > 64:
+                    preview = preview[:61] + "..."
+                if preview:
+                    ascii_box = prism.shape(preview, kind="callout")
 
         annotations.append(
             ParagraphAnnotation(

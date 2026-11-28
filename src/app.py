@@ -1202,6 +1202,8 @@ async def export_markdown(background_tasks: BackgroundTasks, text: str = Form(..
                     
                     if rel_src:
                         md.append(f'<img src="{rel_src}" alt="{icon["keyword"]}" width="24"> {sent_text} <!-- ![{icon["keyword"]}]({rel_src}) -->')
+                    elif icon and icon.get('type') == 'unicode' and icon.get('char'):
+                        md.append(f"{icon['char']} {sent_text}")
                     elif icon and icon['type'] != 'none':
                         md.append(f"[{icon['keyword']}] {sent_text}")
                     elif sent_text:
@@ -1432,6 +1434,12 @@ def extract_keywords(text, max_keywords=10):
         'her', 'his', 'i', 'my', 'me', 'what', 'which', 'who', 'whom',
         'when', 'where', 'why', 'how', 'if', 'then', 'else', 'about',
         'up', 'out', 'off', 'over', 'under', 'again', 'further',
+        'however', 'therefore', 'moreover', 'furthermore', 'meanwhile',
+        'introduction', 'overview', 'following', 'various', 'several',
+        'many', 'different', 'simply', 'actually', 'basically', 'usually',
+        'often', 'always', 'never', 'using', 'used', 'make', 'makes',
+        'provide', 'provides', 'explain', 'explains', 'consist', 'consists',
+        'define', 'defined', 'desired', 'works', 'include', 'includes',
     }
 
     import re
@@ -1447,6 +1455,18 @@ def extract_keywords(text, max_keywords=10):
                 break
 
     return keywords
+
+
+def _resolve_best_icons(keywords, limit=1, embed=True):
+    """Look up candidate keywords and keep up to `limit` icons that actually resolve."""
+    resolved = []
+    for kw in keywords:
+        icon = engine.lookup(kw, embed=embed)
+        if icon and icon.get('type') != 'none':
+            resolved.append(icon)
+            if len(resolved) >= limit:
+                break
+    return resolved
 
 
 def generate_visual_section(section, ai_tier="heuristic"):
@@ -1471,14 +1491,14 @@ def generate_visual_section(section, ai_tier="heuristic"):
     
     # Heuristic sentence splitting for granular mapping in simple text
     if not visual['sentences'] and visual['content']:
-        import re
         sents = re.split(r'(?<=[.!?])\s+', visual['content'])
         processed_sents = []
         for s in sents:
             if not s.strip(): continue
-            # Basic keyword extraction for each sentence
-            kw = extract_keywords(s, 1)
-            icon = engine.lookup(kw[0], embed=True) if kw else None
+            # Try up to 5 keywords in the sentence so we don't miss an icon on a filler word
+            kws = extract_keywords(s, 5)
+            matched = _resolve_best_icons(kws, limit=1, embed=True)
+            icon = matched[0] if matched else None
             processed_sents.append({
                 'text': s,
                 'icon': icon,
@@ -1491,9 +1511,9 @@ def generate_visual_section(section, ai_tier="heuristic"):
     if visual['title']:
         visual['ascii_separator'] = draw_separator(visual['title'], width=55)
 
-        # Look up icons for the title
-        title_keywords = get_semantic_keywords_ai(visual['title'], count=3, tier=ai_tier)
-        visual['title_icons'] = engine.lookup_many(title_keywords, embed=True)
+        # Look up icons for the title (oversample candidates so we find real matches)
+        title_keywords = get_semantic_keywords_ai(visual['title'], count=6, tier=ai_tier)
+        visual['title_icons'] = _resolve_best_icons(title_keywords, limit=3, embed=True)
 
     # Generate a titled box showing the section content
     if visual['content']:
@@ -1503,8 +1523,8 @@ def generate_visual_section(section, ai_tier="heuristic"):
         if len(visual['content']) < 80:
             visual['ascii_callout'] = draw_callout(visual['content'])
 
-        content_keywords = get_semantic_keywords_ai(visual['content'], count=5, tier=ai_tier)
-        visual['content_icons'] = engine.lookup_many(content_keywords, embed=True)
+        content_keywords = get_semantic_keywords_ai(visual['content'], count=12, tier=ai_tier)
+        visual['content_icons'] = _resolve_best_icons(content_keywords, limit=5, embed=True)
         if not visual['title_icons'] and visual['content_icons']:
             visual['title_icons'] = visual['content_icons'][:2]
 
@@ -1514,8 +1534,8 @@ def generate_visual_section(section, ai_tier="heuristic"):
 
     # Generate icons for bullets
     for bullet in visual['bullets']:
-        bullet_keywords = get_semantic_keywords_ai(bullet, count=2, tier=ai_tier)
-        icons = engine.lookup_many(bullet_keywords, embed=True)
+        bullet_keywords = get_semantic_keywords_ai(bullet, count=5, tier=ai_tier)
+        icons = _resolve_best_icons(bullet_keywords, limit=2, embed=True)
         visual['bullet_icons'].append(icons)
 
     return visual

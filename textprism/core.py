@@ -51,6 +51,13 @@ STOP_WORDS = {
     'her', 'his', 'i', 'my', 'me', 'what', 'which', 'who', 'whom',
     'when', 'where', 'why', 'how', 'if', 'then', 'else', 'about',
     'up', 'out', 'off', 'over', 'under', 'again', 'further',
+    # Non-visual filler words that rarely map to useful icons
+    'however', 'therefore', 'moreover', 'furthermore', 'meanwhile',
+    'introduction', 'overview', 'following', 'various', 'several',
+    'many', 'different', 'simply', 'actually', 'basically', 'usually',
+    'often', 'always', 'never', 'using', 'used', 'make', 'makes',
+    'provide', 'provides', 'explain', 'explains', 'consist', 'consists',
+    'define', 'defined', 'desired', 'works', 'include', 'includes',
 }
 
 MODULE_COLOR_TIER = {
@@ -206,6 +213,8 @@ class TextPrism:
         return [self.lookup(w, embed=embed) for w in words]
 
     def _lookup_lexicon(self, word_lower: str, embed: bool = True) -> Dict[str, Any]:
+        from .fallback import _stem_candidates
+
         remappings = {
             "safety": ["shield_color", "security", "safe_box"],
             "duplication": ["copy_color", "layers", "stack"],
@@ -222,20 +231,41 @@ class TextPrism:
             "abstraction": ["diamond", "prism", "crystal"],
             "specialization": ["wrench", "gear", "customize"],
             "scalability": ["chart", "growth", "expand"],
+            "algorithm": ["brain", "computer", "chart"],
+            "neural": ["brain", "network", "ai"],
+            "photosynthesis": ["plant", "sun", "leaf"],
+            "gravity": ["planet", "apple", "earth"],
+            "quantum": ["atom", "physics", "science"],
+            "economy": ["money", "chart", "bank"],
+            "process": ["gear", "workflow", "loop"],
+            "privacy": ["lock", "shield_color", "security"],
+            "policy": ["document", "book", "shield"],
+            "notify": ["bell", "mail", "message"],
+            "collect": ["folder", "database", "box"],
+            "kubernetes": ["ship", "container", "server"],
+            "container": ["box", "package", "cube"],
+            "solar": ["sun", "energy", "star"],
         }
-        search_words = [word_lower] + remappings.get(word_lower, [])
+        search_words: List[str] = []
+        for form in _stem_candidates(word_lower):
+            if form not in search_words:
+                search_words.append(form)
+            for alt in remappings.get(form, []):
+                if alt not in search_words:
+                    search_words.append(alt)
+
         all_matches = []
 
         for w in search_words:
             candidates = []
-            # Emoji
+            # Emoji (exact, then partial)
             if w in self.emoji_index:
                 fn = self.emoji_index[w]
                 candidates.append({
                     "type": "openmoji", "filename": fn,
                     "path": f"icons/openmoji/{fn}", "match": "exact", "keyword": w,
                 })
-            # Clipart
+            # Clipart (exact, then word-boundary partial)
             if w in self.clipart_index:
                 rp = self.clipart_index[w]
                 candidates.append({
@@ -243,7 +273,24 @@ class TextPrism:
                     "path": f"clipart/{rp}", "match": "exact", "keyword": w,
                     "vibrancy": _score_clipart_path(rp),
                 })
-            # Heroicon
+            else:
+                try:
+                    pat = re.compile(rf"\b{re.escape(w)}\b", re.IGNORECASE)
+                    best_partial = None
+                    for k, rp in self.clipart_index.items():
+                        if pat.search(k):
+                            vib = _score_clipart_path(rp)
+                            if best_partial is None or vib > best_partial["vibrancy"]:
+                                best_partial = {
+                                    "type": "clipart", "filename": os.path.basename(rp),
+                                    "path": f"clipart/{rp}", "match": "partial", "keyword": k,
+                                    "vibrancy": vib,
+                                }
+                    if best_partial:
+                        candidates.append(best_partial)
+                except re.error:
+                    pass
+            # Heroicon (exact)
             if w in self.heroicon_index:
                 fn = self.heroicon_index[w]
                 candidates.append({

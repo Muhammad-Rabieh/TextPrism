@@ -132,16 +132,41 @@ CATEGORY_MAP = {
 # Words indicating a category
 CATEGORY_KEYWORDS = {
     'feel': 'emotion', 'feeling': 'emotion', 'emotion': 'emotion', 'mood': 'emotion',
-    'weather': 'nature', 'environment': 'nature', 'outdoor': 'nature',
+    'weather': 'nature', 'environment': 'nature', 'outdoor': 'nature', 'climate': 'nature',
+    'photosynthesis': 'nature', 'solar': 'nature', 'planet': 'nature', 'orbit': 'nature',
     'technology': 'tech', 'digital': 'tech', 'software': 'tech', 'hardware': 'tech',
+    'algorithm': 'tech', 'neural': 'tech', 'kubernetes': 'tech', 'container': 'tech',
+    'cluster': 'tech', 'deployment': 'tech', 'protocol': 'tech', 'compiler': 'tech',
     'research': 'science', 'scientific': 'science', 'laboratory': 'science',
-    'finance': 'business', 'economic': 'business', 'corporate': 'business',
+    'gravity': 'science', 'quantum': 'science', 'physics': 'science', 'chemistry': 'science',
+    'biology': 'science', 'evolution': 'science', 'gene': 'science', 'protein': 'science',
+    'finance': 'business', 'economic': 'business', 'economy': 'business', 'corporate': 'business',
+    'market': 'business', 'revenue': 'business', 'profit': 'business', 'strategy': 'business',
     'medical': 'health', 'healthcare': 'health', 'hospital': 'health',
     'academic': 'education', 'teaching': 'education', 'learning': 'education',
     'cuisine': 'food', 'cooking': 'food', 'eating': 'food',
     'transport': 'travel', 'journey': 'travel', 'trip': 'travel',
     'message': 'communication', 'chat': 'communication', 'conversation': 'communication',
+    'notify': 'communication', 'privacy': 'health', 'policy': 'business',
 }
+
+
+def _candidate_forms(word: str) -> list:
+    """Return word plus simple morphological stems (plural, -es, -ing, -ed)."""
+    forms = [word]
+    if len(word) > 4 and word.endswith('ies'):
+        forms.append(word[:-3] + 'y')
+    if len(word) > 4 and word.endswith('es'):
+        forms.append(word[:-2])
+    if len(word) > 3 and word.endswith('s') and not word.endswith('ss'):
+        forms.append(word[:-1])
+    if len(word) > 5 and word.endswith('ing'):
+        forms.append(word[:-3])
+        forms.append(word[:-3] + 'e')
+    if len(word) > 4 and word.endswith('ed'):
+        forms.append(word[:-2])
+        forms.append(word[:-1])
+    return forms
 
 
 # ─────────────────────────────────────────────────────────────
@@ -278,11 +303,30 @@ class EmojiEngine:
             "abstraction": ["diamond", "prism", "crystal"],
             "specialization": ["wrench", "gear", "customize"],
             "scalability": ["chart", "growth", "expand"],
+            "algorithm": ["brain", "computer", "chart"],
+            "neural": ["brain", "network", "ai"],
+            "photosynthesis": ["plant", "sun", "leaf"],
+            "gravity": ["planet", "apple", "earth"],
+            "quantum": ["atom", "physics", "science"],
+            "economy": ["money", "chart", "bank"],
+            "process": ["gear", "workflow", "loop"],
+            "privacy": ["lock", "shield_color", "security"],
+            "policy": ["document", "book", "shield"],
+            "notify": ["bell", "mail", "message"],
+            "provide": ["package", "gift", "hand"],
+            "collect": ["folder", "database", "box"],
+            "kubernetes": ["ship", "container", "server"],
+            "container": ["box", "package", "cube"],
+            "solar": ["sun", "energy", "star"],
         }
         
-        search_words = [word_lower]
-        if word_lower in remappings:
-            search_words.extend(remappings[word_lower])
+        search_words = []
+        for form in _candidate_forms(word_lower):
+            if form not in search_words:
+                search_words.append(form)
+            for alt in remappings.get(form, []):
+                if alt not in search_words:
+                    search_words.append(alt)
 
         all_matches = []
         for w in search_words:
@@ -328,14 +372,24 @@ class EmojiEngine:
             return best
 
         # Category/Tag fallback
-        result = self._category_fallback(word_lower)
-        if result['type'] != 'none':
-            result = dict(result)
-            if embed and result.get('path'):
-                result['src'] = self.get_base64_src(result['path'])
-                if result['path'].lower().endswith('.svg'):
-                    result['svg_markup'] = self.get_inline_svg(result['path'])
-            return result
+        for form in _candidate_forms(word_lower):
+            result = self._category_fallback(form)
+            if result['type'] != 'none':
+                result = dict(result)
+                if embed and result.get('path'):
+                    result['src'] = self.get_base64_src(result['path'])
+                    if result['path'].lower().endswith('.svg'):
+                        result['svg_markup'] = self.get_inline_svg(result['path'])
+                return result
+
+        # Final fallback to built-in Unicode emoji table
+        try:
+            from textprism.fallback import fallback_lookup
+            fb = fallback_lookup(word_lower)
+            if fb.get('type') != 'none':
+                return fb
+        except Exception:
+            pass
 
         return {'type': 'none', 'filename': None, 'path': None, 'match': 'none', 'keyword': word_lower}
 
