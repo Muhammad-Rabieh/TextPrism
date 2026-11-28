@@ -270,9 +270,10 @@ TextPrism/
 ## ■ Run the Tests
 
 ```bash
-# ✓ Unit & docs tests — offline (~5 s)
+# ✓ Unit, headless LLM & docs tests — offline (~10 s)
 ./venv/bin/python3 -m pytest tests/test_comprehensive_suite.py \
                               tests/test_sdk_overlay.py \
+                              tests/test_headless_llm.py \
                               tests/test_docs_consistency.py \
                               tests/test_readme_portability.py -v
 

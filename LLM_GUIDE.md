@@ -70,12 +70,25 @@ box = tp.shape("Hello World", kind="titled_box", title="Note")
 flow = tp.shape("Input -> Process -> Output", kind="flowchart")
 ```
 
-## 5. CLI Usage
+## 5. CLI Usage (Headless)
 
 ```bash
-textprism overlay document.txt -f html -o annotated.html
+textprism overlay document.txt -f html --theme magazine -o annotated.html
 textprism overlay document.txt -f markdown -o annotated.md
 textprism overlay document.txt -f json --unicode
+textprism overlay - -f json --annotations annotations.json < document.txt
 textprism lookup rocket
 textprism shape "A -> B -> C" --kind flowchart
+textprism stats
 ```
+
+## 6. Headless HTTP API (Optional FastAPI Server)
+
+When running `python -m src.app`, LLMs can call TextPrism completely headless via JSON endpoints:
+
+- `POST /overlay` — JSON body `{"text": "...", "annotations": [...], "format": "json|html|markdown", "theme": "magazine|dark|dashboard|minimal", "embed_icons": true}` (preserves `original_text` byte-for-byte).
+- `POST /magic-prompt/graphics-only` — Returns an LLM prompt to suggest icons/diagrams **without** rewriting the text.
+- `POST /magic-prompt/unified` — Returns an LLM prompt + 150 preferred visual keywords to explain and illustrate text.
+- `POST /render-magic` — Renders hybrid LLM output into full interactive HTML.
+- `GET /lookup/{word}` and `POST /lookup-many` — Look up visual assets.
+- `GET /lexicon` — Return Visual Lexicon counts.

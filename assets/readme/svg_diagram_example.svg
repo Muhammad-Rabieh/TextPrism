@@ -1,33 +1,109 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- Generator: Adobe Illustrator 12.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 51448)  --><svg width="520" height="320" viewBox="0 0 520 320" xmlns="http://www.w3.org/2000/svg">
-<style>
-text{font-family:Arial;font-size:14px}
-.box{fill:#e8f0ff;stroke:#4a6bdc;stroke-width:2}
-.arrow{stroke:#333;stroke-width:2;marker-end:url(#a)}
-</style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="prismGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#ec4899"/>
+    </linearGradient>
+    <linearGradient id="beamIn" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#e2e8f0" stop-opacity="0.95"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
 
-<defs>
-<marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
-<polygon points="0 0, 10 3, 0 6" fill="#333"/>
-</marker>
-</defs>
+  <!-- Background -->
+  <rect width="960" height="420" rx="18" fill="url(#bgGrad)"/>
 
-<rect class="box" x="20" y="120" width="140" height="60"/>
-<text x="40" y="155">Dense Text</text>
+  <!-- Header -->
+  <text x="480" y="42" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="700" letter-spacing="0.5">
+    TextPrism — From Plain Text to Illustrated Visuals
+  </text>
+  <text x="480" y="66" text-anchor="middle" fill="#94a3b8" font-size="13">
+    77,944 Visual Assets  •  8 Auto-Detected Themes  •  100% Byte-Identical Original Text
+  </text>
 
-<rect class="box" x="200" y="40" width="140" height="60"/>
-<text x="210" y="75">Semantic</text>
-<text x="210" y="92">Interpretation</text>
+  <!-- Left Card: Plain Text Input -->
+  <rect x="34" y="102" width="235" height="230" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <rect x="34" y="102" width="235" height="36" rx="14" fill="#334155"/>
+  <rect x="34" y="124" width="235" height="14" fill="#334155"/>
+  <circle cx="54" cy="120" r="5" fill="#ef4444"/>
+  <circle cx="70" cy="120" r="5" fill="#f59e0b"/>
+  <circle cx="86" cy="120" r="5" fill="#10b981"/>
+  <text x="155" y="124" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">plain_input.txt</text>
 
-<rect class="box" x="200" y="200" width="140" height="60"/>
-<text x="210" y="235">Icon Mapping</text>
+  <text x="52" y="164" fill="#cbd5e1" font-size="12" font-family="monospace">"The human heart pumps</text>
+  <text x="52" y="184" fill="#cbd5e1" font-size="12" font-family="monospace">oxygenated blood through</text>
+  <text x="52" y="204" fill="#cbd5e1" font-size="12" font-family="monospace">four chambers at 72</text>
+  <text x="52" y="224" fill="#cbd5e1" font-size="12" font-family="monospace">beats per minute."</text>
 
-<rect class="box" x="380" y="120" width="120" height="60"/>
-<text x="390" y="155">Visual</text>
-<text x="390" y="170">Explanation</text>
+  <rect x="52" y="256" width="198" height="56" rx="8" fill="#0f172a" stroke="#475569" stroke-dasharray="4 3"/>
+  <text x="151" y="280" text-anchor="middle" fill="#94a3b8" font-size="11">No icons • No diagrams</text>
+  <text x="151" y="298" text-anchor="middle" fill="#94a3b8" font-size="11">No color theme • Flat text</text>
 
-<line class="arrow" x1="160" y1="150" x2="200" y2="70"/>
-<line class="arrow" x1="160" y1="150" x2="200" y2="230"/>
-<line class="arrow" x1="340" y1="70" x2="380" y2="150"/>
-<line class="arrow" x1="340" y1="230" x2="380" y2="150"/>
+  <!-- Input Light Beam -->
+  <polygon points="274,210 385,204 385,228 274,222" fill="url(#beamIn)"/>
+
+  <!-- Center Prism -->
+  <g filter="url(#glow)">
+    <polygon points="445,122 368,286 522,286" fill="url(#prismGrad)" fill-opacity="0.22" stroke="url(#prismGrad)" stroke-width="3"/>
+  </g>
+  <text x="445" y="226" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">TextPrism</text>
+  <text x="445" y="246" text-anchor="middle" fill="#cbd5e1" font-size="11">7-Layer Engine</text>
+  <text x="445" y="264" text-anchor="middle" fill="#38bdf8" font-size="10">77k Lexicon + SDK</text>
+
+  <!-- Rainbow Output Beams -->
+  <line x1="504" y1="196" x2="624" y2="124" stroke="#ef4444" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
+  <line x1="510" y1="210" x2="624" y2="188" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
+  <line x1="514" y1="224" x2="624" y2="252" stroke="#10b981" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
+  <line x1="518" y1="238" x2="624" y2="316" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
+
+  <!-- Right Output Cards -->
+  <!-- Card 1: Icons -->
+  <rect x="628" y="96" width="298" height="54" rx="10" fill="#7f1d1d" fill-opacity="0.45" stroke="#ef4444" stroke-width="1.5"/>
+  <circle cx="656" cy="123" r="14" fill="#ef4444" fill-opacity="0.25" stroke="#ef4444"/>
+  <path d="M656 130 C656 130 647 124 647 119 A4.5 4.5 0 0 1 656 117 A4.5 4.5 0 0 1 665 119 C665 124 656 130 656 130 Z" fill="#fca5a5"/>
+  <text x="682" y="119" fill="#fecaca" font-size="13" font-weight="700">77,944 Matched Icons + Hero SVGs</text>
+  <text x="682" y="137" fill="#fca5a5" font-size="11">Clipart SVGs, OpenMoji, Heroicons, Unicode</text>
+
+  <!-- Card 2: Themes -->
+  <rect x="628" y="162" width="298" height="54" rx="10" fill="#78350f" fill-opacity="0.45" stroke="#f59e0b" stroke-width="1.5"/>
+  <circle cx="656" cy="189" r="14" fill="#f59e0b" fill-opacity="0.25" stroke="#f59e0b"/>
+  <circle cx="651" cy="186" r="4" fill="#ef4444"/>
+  <circle cx="661" cy="186" r="4" fill="#10b981"/>
+  <circle cx="656" cy="194" r="4" fill="#38bdf8"/>
+  <text x="682" y="185" fill="#fde68a" font-size="13" font-weight="700">8 Auto-Selected Color Themes</text>
+  <text x="682" y="203" fill="#fcd34d" font-size="11">Crimson, Forest, Cyber, Lab, Cosmos, Gold...</text>
+
+  <!-- Card 3: Diagrams -->
+  <rect x="628" y="228" width="298" height="54" rx="10" fill="#064e3b" fill-opacity="0.45" stroke="#10b981" stroke-width="1.5"/>
+  <circle cx="656" cy="255" r="14" fill="#10b981" fill-opacity="0.25" stroke="#10b981"/>
+  <rect x="647" y="248" width="8" height="6" rx="1.5" fill="#6ee7b7"/>
+  <rect x="658" y="256" width="8" height="6" rx="1.5" fill="#6ee7b7"/>
+  <line x1="655" y1="251" x2="660" y2="256" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="682" y="251" fill="#a7f3d0" font-size="13" font-weight="700">Mermaid, SVG &amp; ASCII Diagrams</text>
+  <text x="682" y="269" fill="#6ee7b7" font-size="11">Flowcharts, callouts, zoomable charts</text>
+
+  <!-- Card 4: Exports -->
+  <rect x="628" y="294" width="298" height="54" rx="10" fill="#0c4a6e" fill-opacity="0.45" stroke="#38bdf8" stroke-width="1.5"/>
+  <circle cx="656" cy="321" r="14" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8"/>
+  <rect x="649" y="313" width="14" height="16" rx="2" fill="none" stroke="#7dd3fc" stroke-width="1.8"/>
+  <line x1="652" y1="318" x2="660" y2="318" stroke="#7dd3fc" stroke-width="1.5"/>
+  <line x1="652" y1="323" x2="658" y2="323" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="682" y="317" fill="#bae6fd" font-size="13" font-weight="700">HTML, Markdown, JSON &amp; PDF</text>
+  <text x="682" y="335" fill="#7dd3fc" font-size="11">Original text always preserved byte-for-byte</text>
+
+  <!-- Footer Pill -->
+  <rect x="190" y="370" width="580" height="30" rx="15" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+  <text x="480" y="389" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">
+    Web UI (localhost:8000)  •  Python SDK (textprism.overlay)  •  CLI (textprism)
+  </text>
 </svg>

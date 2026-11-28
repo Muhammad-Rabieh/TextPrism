@@ -31,17 +31,18 @@ A quick-reference guide to the components of the TextPrism Visual Mapping Engine
 -   `LLM_GUIDE.md`: Zero-setup quickstart for LLMs using the `textprism` SDK & CLI.
 -   `static/`: Frontend assets (`style.css`, `script.js`).
 -   `templates/`: Jinja2 templates for UI (`index.html`) and documents (`explanation.html`).
--   `tests/`: Verification suite, including `test_comprehensive_suite.py`, `test_sdk_overlay.py`, and `test_e2e_exports.py`.
+-   `tests/`: Verification suite, including `test_comprehensive_suite.py`, `test_sdk_overlay.py`, `test_headless_llm.py`, `test_docs_consistency.py`, `test_readme_portability.py`, and `test_e2e_exports.py`.
 
 ## 🛠️ Key Logic Flows
 
-1.  **SDK Non-Destructive Overlay**: `textprism.overlay()` -> `split_paragraphs_preserving_offsets()` -> `OverlayResult` -> `.to_html()` / `.to_markdown()` / `.to_json()` (with automatic Unicode fallback if `data/` is absent).
-2.  **Web Input Parsing**: `app.py` -> `parse_hybrid_to_visual_data()`
-3.  **Keyword Mapping**: `app.py` -> `EmojiEngine.lookup_many()`
-4.  **Drawing**: `shape_it.py` / `textprism/ascii_art.py` -> programmatic functions called by rendering engines.
-5.  **Export**:
+1.  **SDK Non-Destructive Overlay**: `textprism.overlay()` -> `split_paragraphs_preserving_offsets()` -> `OverlayResult` -> `.to_html()` / `.to_markdown()` / `.to_json()` (with automatic stemming + Unicode fallback via `textprism/fallback.py` if `data/` is absent).
+2.  **Headless HTTP & CLI**: `POST /overlay` (JSON/HTML/Markdown), `POST /magic-prompt/graphics-only`, `POST /magic-prompt/unified`, and `python -m textprism.cli overlay - -f json --annotations ...`.
+3.  **Web Input Parsing**: `app.py` -> `parse_hybrid_to_visual_data()`
+4.  **Keyword Mapping**: `app.py` -> `EmojiEngine.lookup_many()` -> `upgrade_vibrancy()` -> `fallback_lookup()`
+5.  **Drawing**: `shape_it.py` / `textprism/ascii_art.py` -> programmatic functions called by rendering engines.
+6.  **Export**:
     -   **PDF**: Headless Playwright/Chromium print-to-pdf.
     -   **Markdown**: Server-side string concatenation + ZIP bundling of assets.
 
 ---
-*Last Updated: 2026-11-28T15:44:00+02:00*
+*Last Updated: 2026-11-28T20:40:00+02:00*

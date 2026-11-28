@@ -209,6 +209,39 @@ async def overlay_html(text: str = Form(...), theme: str = Form("magazine")):
     return HTMLResponse(content=result.to_html(standalone=True, theme=theme))
 
 
+@app.post("/overlay")
+async def overlay_api(request: Request):
+    """
+    Headless JSON API for LLMs and agents: attach non-destructive graphics
+    to `text` and return JSON, HTML, or Markdown.
+    """
+    from textprism import overlay as sdk_overlay
+
+    data = await request.json()
+    text = data.get("text", "")
+    if not isinstance(text, str) or not text:
+        return JSONResponse({"error": "Missing or empty 'text' field"}, status_code=400)
+
+    annotations = data.get("annotations")
+    fmt = str(data.get("format", "json")).lower()
+    theme = str(data.get("theme", "magazine")).lower()
+    include_ascii = bool(data.get("include_ascii", True))
+    embed_icons = bool(data.get("embed_icons", True))
+
+    result = sdk_overlay(
+        text,
+        annotations=annotations,
+        include_ascii=include_ascii,
+        embed_icons=embed_icons,
+    )
+
+    if fmt == "html":
+        return HTMLResponse(content=result.to_html(standalone=True, theme=theme))
+    if fmt in ("markdown", "md"):
+        return Response(content=result.to_markdown(), media_type="text/markdown; charset=utf-8")
+    return JSONResponse(content=result.to_dict())
+
+
 @app.post("/shape-it", response_class=JSONResponse)
 async def shape_it_api(
     content: str = Form(""),

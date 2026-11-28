@@ -1,6 +1,6 @@
 # TextPrism - Progress Tracker
 
-> Last updated: 2026-11-28 16:22
+> Last updated: 2026-11-28 20:40
 
 ---
 
@@ -86,6 +86,13 @@
 | 28| Interactive UI & Print Safety | Done | templates/explanation.html | Scroll animations, hover zoom/tooltips, collapsible sections, `<dialog>` lightbox, Mermaid zoom, `@media print` |
 | 29| Topic-Adaptive Themes & Layouts | Done | src/app.py, templates/explanation.html | 8 topic palettes (`crimson`, `forest`, `cyber`, etc.) + magazine layout variants |
 | 30| SDK Overlay Themes & Dark Mode | Done | textprism/overlay.py, textprism/renderers/html.py | `to_html(theme="magazine" \| "dark" \| "dashboard" \| "minimal")` |
+
+## Phase 9: Headless LLM Integration, Icon Coverage & Portable Docs (COMPLETE)
+| # | Task | Status | File | Notes |
+|---|------|--------|------|-------|
+| 31| Stemming & Expanded Fallback | Done | src/emoji_engine.py, textprism/core.py, textprism/fallback.py | Morphological stemming, filler-word filtering, 180+ fallback concepts, Unicode rendering in `explanation.html` |
+| 32| Headless HTTP & CLI API | Done | src/app.py, textprism/cli.py, tests/test_headless_llm.py | Added `POST /overlay` JSON API and CLI `--annotations` / `--no-embed` |
+| 33| Portable README & Fresh Assets | Done | README.md, assets/readme/, tests/test_readme_portability.py | Pure-Markdown colorful badges, basic BMP Unicode, updated screenshots & SVG infographic |
 
 ---
 

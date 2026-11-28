@@ -16,18 +16,21 @@ TextPrism converts plain text or LLM-generated hybrid explanations into illustra
    ```
 2. **CLI (`textprism`)**:
    - `python -m textprism.cli overlay <file-or-> -f html --theme dark`
+   - `python -m textprism.cli overlay - -f json --annotations annotations.json`
    - `python -m textprism.cli lookup <word>`
    - `python -m textprism.cli shape "A -> B -> C" --kind flowchart`
    - `python -m textprism.cli stats`
-3. **HTTP API (`src/app.py`)**:
+3. **Headless HTTP API (`src/app.py`)**:
+   - Call `POST /overlay` with JSON `{"text": "...", "annotations": [...], "format": "json|html|markdown", "theme": "magazine|dark|dashboard|minimal"}` for stateless non-destructive graphics.
+   - Call `POST /magic-prompt/graphics-only` to get a prompt that suggests icons/diagrams without rewriting text.
    - Call `POST /magic-prompt/unified` to obtain visual formatting instructions + 150 lexicon keyword hints.
    - Call `POST /render-magic` with the hybrid output to render full HTML.
 
 ## Verification Commands
 
-- Unit & docs tests (offline, ~5s):
+- Unit, headless LLM & docs tests (offline, ~10s):
   ```bash
-  ./venv/bin/python3 -m pytest tests/test_comprehensive_suite.py tests/test_sdk_overlay.py tests/test_docs_consistency.py -v
+  ./venv/bin/python3 -m pytest tests/test_comprehensive_suite.py tests/test_sdk_overlay.py tests/test_headless_llm.py tests/test_docs_consistency.py tests/test_readme_portability.py -v
   ```
 - Live HTTP integration tests (starts uvicorn automatically):
   ```bash

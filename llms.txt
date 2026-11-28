@@ -19,8 +19,11 @@ data = result.to_json()
 
 Install: `pip install git+https://github.com/Muhammad-Rabieh/TextPrism.git` (only dependency: `pyfiglet`; falls back to Unicode emoji automatically when `data/` is absent).
 
-## HTTP API (FastAPI)
+## HTTP API (FastAPI — Headless)
 
+- `POST /overlay` — Headless JSON endpoint (`{"text", "annotations", "format": "json|html|markdown", "theme"}`) preserving original text byte-for-byte.
+- `POST /overlay-html` — Form endpoint for non-destructive HTML overlay.
+- `POST /magic-prompt/graphics-only` — Generate an LLM prompt to attach icons/diagrams without modifying the original text.
 - `POST /magic-prompt/unified` — Generate an LLM-ready prompt with 150 preferred visual keywords from the lexicon.
 - `POST /render-magic` — Render LLM hybrid output (`TITLE:`, `SECTION:`, `[CHART: mermaid]`, `[SHAPE_IT: ...]`) into interactive HTML.
 - `POST /explain` — Convert plain text directly into an illustrated HTML explanation.

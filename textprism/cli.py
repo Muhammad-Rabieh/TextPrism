@@ -34,7 +34,9 @@ def main(argv=None) -> int:
     )
     p_overlay.add_argument("-o", "--output", help="Output file path (default: stdout)")
     p_overlay.add_argument("--no-ascii", action="store_true", help="Disable auto ASCII callouts")
+    p_overlay.add_argument("--no-embed", action="store_true", help="Skip base64 icon embedding")
     p_overlay.add_argument("--unicode", action="store_true", help="Force Unicode emoji fallback")
+    p_overlay.add_argument("--annotations", help="JSON string or path to JSON file with custom paragraph annotations")
     p_overlay.add_argument("--theme", choices=["magazine", "dark", "dashboard", "minimal"], default="magazine", help="HTML theme (default: magazine)")
     p_overlay.add_argument("--data-dir", help="Path to TextPrism visual lexicon data/ directory")
 
@@ -65,8 +67,21 @@ def main(argv=None) -> int:
         else:
             text = Path(args.input).read_text(encoding="utf-8")
 
+        annotations = None
+        if args.annotations:
+            raw_ann = args.annotations.strip()
+            if raw_ann.startswith("["):
+                annotations = json.loads(raw_ann)
+            else:
+                annotations = json.loads(Path(raw_ann).read_text(encoding="utf-8"))
+
         tp = TextPrism(data_dir=args.data_dir, prefer_unicode=args.unicode)
-        result = tp.overlay(text, include_ascii=not args.no_ascii)
+        result = tp.overlay(
+            text,
+            annotations=annotations,
+            include_ascii=not args.no_ascii,
+            embed_icons=not args.no_embed,
+        )
 
         if args.format == "html":
             rendered = result.to_html(theme=args.theme)
