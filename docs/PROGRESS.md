@@ -94,6 +94,24 @@
 | 32| Headless HTTP & CLI API | Done | src/app.py, textprism/cli.py, tests/test_headless_llm.py | Added `POST /overlay` JSON API and CLI `--annotations` / `--no-embed` |
 | 33| Portable README & Fresh Assets | Done | README.md, assets/readme/, tests/test_readme_portability.py | Pure-Markdown colorful badges, basic BMP Unicode, updated screenshots & SVG infographic |
 
+## Phase 10: Smart `Auto` Chart Mode, Mixed Sentence Charts & Static-Image Markdown Bundle (COMPLETE)
+| # | Task | Status | File | Notes |
+|---|------|--------|------|-------|
+| 34| `Auto` (AI-Decides) Default Mode | Done | src/app.py, templates/index.html, static/style.css, static/script.js | Default `chart_format="auto"` across unified, graphics-only & map modes with Content→Format rubric & mandatory per-section visual |
+| 35| Mixed Sentence-Level Charts (`X.Y`) | Done | src/app.py, templates/explanation.html | Full Mermaid, sanitized SVG, and ASCII support at both section (`X`) and sentence (`X.Y`) levels |
+| 36| Static-Image Markdown Folder ZIP | Done | src/chart_renderer.py, src/app.py, static/vendor/mermaid.min.js | Batched 2x PNG rendering of all Mermaid/SVG/ASCII charts, title banners & dividers into `<Doc>/assets/` inside ZIP |
+
+## Phase 11: Universal Model-Agnostic LLM Agent Standards (COMPLETE)
+| # | Task | Status | File | Notes |
+|---|------|--------|------|-------|
+| 37| Universal Tool Schemas & Dispatcher | Done | textprism/tools.py, textprism/__init__.py, textprism/cli.py | `get_tool_schemas("openai"|"anthropic"|"mcp"|"jsonschema")` & `call_tool()` with zero extra deps |
+| 38| Zero-Dependency MCP stdio Server | Done | textprism/mcp_server.py, pyproject.toml | Standard JSON-RPC 2.0 MCP server (`python -m textprism.mcp_server`, `textprism mcp`, `textprism-mcp`) exposing 4 tools & 2 resources |
+| 39| Cross-Agent Discovery & HTTP Endpoints | Done | AGENTS.md, CLAUDE.md, GEMINI.md, .github/copilot-instructions.md, .agents/skills/textprism/SKILL.md, llms.txt, llms-full.txt, src/app.py | Single-source vendor-neutral `AGENTS.md`, Open Agent Skill (`SKILL.md`), `llms-full.txt`, plus `GET /llms.txt`, `GET /llms-full.txt`, `GET /agent/tools`, `POST /agent/call` |
+| 40| Auto Narrative Style (`style="auto"`) | Done | src/app.py, templates/index.html, static/script.js | Default `style="auto"` on unified & map prompts: LLM picks the best of 13 narrative styles per section, reporting choices via `AUTO STYLE MIX` line (explicit styles remain as overrides) |
+| 41| Guaranteed Chart Detection & Render | Done | src/app.py, templates/index.html, templates/explanation.html | Never-fail chart pipeline: strips all fence layers (backticks/tildes/multi-wrap), chat-UI copy artifacts (`Code snippet`/`Plaintext`), decorative separators & HTML entities before detection; scans first 4 lines; layout-aware chart zoom with live percentage badge |
+| 42| Always-PNG Proportional 2x Chart Rendering | Done | src/chart_renderer.py, src/app.py, templates/explanation.html, templates/index.html | All charts (Mermaid/SVG/ASCII, section & sentence, banners/dividers/callouts/flows) render server-side to proportionally-scaled 2x PNG data URIs with content-hash caching, strict 503 when Chromium is missing, and per-chart code-card PNG fallback for malformed syntax |
+| 43| Comprehensive Headless & GUI Edge-Case Suites | Done | tests/test_edge_cases_headless.py (110 tests), tests/test_gui_comprehensive.py (5 scenarios) | Parser torture, detection matrix, sanitization vectors, API validation, prompt matrix, PNG invariants, CLI & MCP error paths; browser E2E with real ZIP/HTML download verification, selector matrix, legacy-format rendering & XSS robustness — surfaced and fixed 9 real bugs |
+
 ---
 
 ## File Manifest (Updated)

@@ -8,14 +8,16 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
     <script>
-        mermaid.initialize({ startOnLoad: true, securityLevel: 'loose' });
-        // Enable manual trigger for dynamic content (v10+)
-        document.addEventListener('mermaid-refresh', () => {
-            if (typeof mermaid !== 'undefined') {
-                mermaid.run();
-                console.log('Mermaid: manual run triggered.');
-            }
-        });
+        mermaid.initialize({ startOnLoad: false, suppressErrorRendering: true });
+        // Manual trigger for dynamic content (v10+). PNG charts are <img class="mermaid">
+        // and must be excluded from Mermaid processing.
+        function tpRunLiveMermaid(root) {
+            const nodes = document.querySelectorAll('.mermaid:not([data-processed]):not(img)');
+            if (typeof mermaid === 'undefined' || !nodes.length) return;
+            mermaid.run({ nodes: nodes });
+        }
+        document.addEventListener('mermaid-refresh', () => tpRunLiveMermaid(document));
+        document.addEventListener('DOMContentLoaded', () => tpRunLiveMermaid(document));
     </script>
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Arabic:wght@400;600;700&display=swap"
@@ -300,6 +302,34 @@
             width: 100%;
         }
 
+        .svg-container svg {
+            max-width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .mermaid-sentence {
+            margin: 12px 0 4px 0 !important;
+            padding: 12px !important;
+            border: 1px solid var(--border);
+            border-top: 3px solid var(--accent);
+            border-radius: 10px;
+            background: #ffffff !important;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .svg-sentence {
+            margin: 12px 0 4px 0 !important;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-top: 3px solid var(--accent);
+            border-radius: 10px;
+            background: #ffffff;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
         .ascii-callout {
             color: var(--text);
         }
@@ -515,13 +545,80 @@
         .section-block.collapsed .section-body { display: none; }
         .mermaid-controls {
             display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px;
+            /* Stay clickable above the scaled chart stage (zoom grows upward from center) */
+            position: relative; z-index: 2;
         }
         .mermaid-controls button {
             background: var(--bg); border: 1px solid var(--border); color: var(--text-sec);
             border-radius: 6px; padding: 2px 8px; font-size: 0.75rem; cursor: pointer;
         }
         .mermaid-controls button:hover { background: var(--accent); color: #fff; }
-        .mermaid-stage { transition: transform 0.2s ease; transform-origin: center top; }
+        .mermaid-stage {
+            transition: height 0.25s ease, transform 0.2s ease;
+            transform-origin: center center;
+            will-change: transform, height;
+            overflow: visible;
+            /* Prevent flex stretch from coupling child height to the animated stage height */
+            align-items: flex-start;
+        }
+
+        .mermaid-container .mermaid {
+            transition: transform 0.2s ease;
+            transform-origin: top center;
+        }
+
+        /* Live zoom-ratio badge inside the chart controls */
+        .mermaid-zoom-label {
+            margin-right: auto; margin-left: 2px;
+            font-size: 0.72rem; font-weight: 700;
+            color: var(--text-sec, #64748b);
+            background: var(--bg, #f1f5f9);
+            border: 1px solid var(--border, #e2e8f0);
+            border-radius: 99px;
+            padding: 1px 10px;
+            min-width: 46px; text-align: center;
+            font-variant-numeric: tabular-nums;
+            user-select: none;
+        }
+
+        /* ─── Always-PNG chart images ──────────────────────────────── */
+        .chart-img {
+            display: block;
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+        }
+
+        .title-banner-img {
+            display: block;
+            margin: 0 auto 12px auto;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .separator-img {
+            margin: 4px 0 10px 0;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .callout-img, .flow-img {
+            margin: 16px auto;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .sentence-chart {
+            margin: 12px 0 4px 0;
+            max-width: 100%;
+            height: auto;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 4px;
+            background: #ffffff;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
 
         /* ─── Lightbox Dialog ──────────────────────────────────────── */
         dialog#tp-lightbox {
@@ -549,6 +646,9 @@
     <div class="explanation-wrapper">
         <!-- Title Banner -->
         <div class="title-section">
+            {% if title_banner_png %}
+            <img class="title-banner-img" src="{{ title_banner_png }}" alt="Document title banner">
+            {% endif %}
             {% if title_icons %}
             <div class="explanation-icons" style="justify-content: center; margin-bottom: 8px;">
                 {% for icon in title_icons %}
@@ -589,7 +689,11 @@
         {% set hero_icon = section.title_icons[0] if section.title_icons and section.title_icons[0].type != 'none' else None %}
         <div class="section-block visible {{ section.layout_variant | default('layout-hero-left') }}{% if loop.index > 2 %} collapsed{% endif %}" data-section-index="{{ loop.index0 }}">
             {% if section.ascii_separator %}
+            {% if section.separator_png %}
+            <img class="chart-img separator-img" src="{{ section.separator_png }}" alt="Section divider">
+            {% else %}
             <pre class="section-separator">{{ section.ascii_separator }}</pre>
+            {% endif %}
             {% endif %}
 
             {% if section.title %}
@@ -621,10 +725,24 @@
             {% endif %}
 
             {% if section.ascii_box %}
-            {% if section.chart_type == 'mermaid' %}
+            {% if section.chart_png %}
             <div class="mermaid-container"
                 style="margin: 16px 0; background: var(--card-bg); padding: 16px; border-radius: 8px; break-inside: avoid; page-break-inside: avoid; overflow: auto;">
                 <div class="mermaid-controls no-print">
+                    <span class="mermaid-zoom-label" title="Current zoom level">100%</span>
+                    <button type="button" data-zoom="in" title="Zoom In">+</button>
+                    <button type="button" data-zoom="out" title="Zoom Out">-</button>
+                    <button type="button" data-zoom="reset" title="Reset Zoom">1:1</button>
+                </div>
+                <div class="mermaid-stage" style="display: flex; justify-content: center;">
+                    <img class="mermaid chart-img" src="{{ section.chart_png }}" alt="{{ section.title or 'Section diagram' }}">
+                </div>
+            </div>
+            {% elif section.chart_type == 'mermaid' %}
+            <div class="mermaid-container"
+                style="margin: 16px 0; background: var(--card-bg); padding: 16px; border-radius: 8px; break-inside: avoid; page-break-inside: avoid; overflow: auto;">
+                <div class="mermaid-controls no-print">
+                    <span class="mermaid-zoom-label" title="Current zoom level">100%</span>
                     <button type="button" data-zoom="in" title="Zoom In">+</button>
                     <button type="button" data-zoom="out" title="Zoom Out">-</button>
                     <button type="button" data-zoom="reset" title="Reset Zoom">1:1</button>
@@ -657,7 +775,29 @@
                             <p class="sentence-text">{{ sent.text }}</p>
                         </div>
                         {% if sent.ascii %}
+                        {% if sent.chart_png %}
+                        <img class="chart-img sentence-chart" src="{{ sent.chart_png }}" alt="Sentence diagram">
+                        {% elif sent.chart_type == 'mermaid' %}
+                        <div class="mermaid-container mermaid-sentence"
+                            style="margin: 12px 0; background: var(--card-bg); padding: 12px; border-radius: 8px; break-inside: avoid; page-break-inside: avoid; overflow: auto;">
+                            <div class="mermaid-controls no-print">
+                                <span class="mermaid-zoom-label" title="Current zoom level">100%</span>
+                                <button type="button" data-zoom="in" title="Zoom In">+</button>
+                                <button type="button" data-zoom="out" title="Zoom Out">-</button>
+                                <button type="button" data-zoom="reset" title="Reset Zoom">1:1</button>
+                            </div>
+                            <div class="mermaid-stage" style="display: flex; justify-content: center;">
+                                <div class="mermaid">{{ sent.ascii | safe }}</div>
+                            </div>
+                        </div>
+                        {% elif sent.chart_type == 'svg' %}
+                        <div class="svg-container svg-sentence"
+                            style="display: flex; justify-content: center; margin: 12px 0; max-width: 100%; overflow: hidden; break-inside: avoid; page-break-inside: avoid;">
+                            {{ sent.ascii | safe }}
+                        </div>
+                        {% else %}
                         <pre class="ascii-sentence">{{ sent.ascii }}</pre>
+                        {% endif %}
                         {% endif %}
                     </div>
                 </div>
@@ -673,11 +813,19 @@
             {% endif %}
 
             {% if section.ascii_callout %}
+            {% if section.callout_png %}
+            <img class="chart-img callout-img" src="{{ section.callout_png }}" alt="Section callout">
+            {% else %}
             <pre class="ascii-callout">{{ section.ascii_callout }}</pre>
+            {% endif %}
             {% endif %}
 
             {% if section.ascii_flow %}
+            {% if section.flow_png %}
+            <img class="chart-img flow-img" src="{{ section.flow_png }}" alt="Section flow">
+            {% else %}
             <pre class="ascii-flow">{{ section.ascii_flow }}</pre>
+            {% endif %}
             {% endif %}
 
             {% if section.content_icons %}
@@ -798,20 +946,78 @@
                 });
             }
 
-            // 4. Mermaid zoom controls
-            document.querySelectorAll('.mermaid-container').forEach((container) => {
-                let scale = 1;
-                const mStage = container.querySelector('.mermaid-stage');
-                container.querySelectorAll('.mermaid-controls button').forEach((btn) => {
-                    btn.addEventListener('click', () => {
-                        const action = btn.getAttribute('data-zoom');
-                        if (action === 'in') scale = Math.min(2.2, scale + 0.2);
-                        else if (action === 'out') scale = Math.max(0.6, scale - 0.2);
-                        else scale = 1;
-                        if (mStage) mStage.style.transform = `scale(${scale.toFixed(2)})`;
+            // 4. Chart zoom controls are handled by delegated listeners in the
+            //    Mermaid script below (works for all containers, incl. collapsed ones).
+        })();
+    </script>
+
+    <script>
+        (function () {
+            // Guaranteed Mermaid rendering with per-diagram graceful fallback:
+            // a diagram that fails to parse degrades to a clean code block — never broken output.
+            function renderAllMermaid() {
+                if (typeof mermaid === 'undefined') return;
+                mermaid.initialize({ startOnLoad: false, suppressErrorRendering: true });
+                const nodes = Array.from(document.querySelectorAll('.mermaid:not([data-processed]):not(img)'));
+                if (!nodes.length) return;
+                mermaid.run({ nodes: nodes }).catch(() => {
+                    nodes.forEach((node) => {
+                        if (!node.querySelector('svg')) {
+                            const pre = document.createElement('pre');
+                            pre.className = 'ascii-box';
+                            pre.textContent = node.textContent;
+                            node.replaceWith(pre);
+                        }
                     });
                 });
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', renderAllMermaid);
+            } else {
+                renderAllMermaid();
+            }
+            document.addEventListener('mermaid-refresh', renderAllMermaid);
+
+            // ── Chart zoom (event delegation — covers collapsed & sentence-level charts) ──
+            // Layout-aware: scales the chart AND animates the stage box so surrounding
+            // sections slide to make/reclaim space, with a live zoom-ratio badge.
+            function applyZoom(container, scale) {
+                const stage = container && container.querySelector('.mermaid-stage');
+                const node = container && container.querySelector('.mermaid');
+                if (!container || !stage || !node) return;
+                scale = Math.min(3, Math.max(0.4, Math.round(scale * 10) / 10));
+                container.dataset.zoomScale = String(scale);
+                const label = container.querySelector('.mermaid-zoom-label');
+                if (label) label.textContent = Math.round(scale * 100) + '%';
+                const natH = node.offsetHeight;  // transform-independent natural height
+                if (Math.abs(scale - 1) < 0.001) {
+                    node.style.transform = '';
+                    stage.style.height = '';
+                } else {
+                    node.style.transformOrigin = 'top center';
+                    node.style.transform = 'scale(' + scale + ')';
+                    if (natH > 0) stage.style.height = Math.round(natH * scale) + 'px';
+                }
+            }
+            document.addEventListener('click', (evt) => {
+                const btn = evt.target.closest('.mermaid-controls button[data-zoom]');
+                if (!btn) return;
+                const container = btn.closest('.mermaid-container');
+                if (!container) return;
+                const current = parseFloat(container.dataset.zoomScale || '1');
+                const action = btn.getAttribute('data-zoom');
+                if (action === 'in') applyZoom(container, current + 0.2);
+                else if (action === 'out') applyZoom(container, current - 0.2);
+                else applyZoom(container, 1);
             });
+            document.addEventListener('wheel', (evt) => {
+                if (!evt.ctrlKey && !evt.metaKey) return;
+                const container = evt.target.closest('.mermaid-container');
+                if (!container) return;
+                evt.preventDefault();
+                const current = parseFloat(container.dataset.zoomScale || '1');
+                applyZoom(container, current + (evt.deltaY < 0 ? 0.1 : -0.1));
+            }, { passive: false });
         })();
     </script>
 

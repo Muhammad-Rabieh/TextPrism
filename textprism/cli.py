@@ -59,6 +59,19 @@ def main(argv=None) -> int:
     # 4. stats
     subparsers.add_parser("stats", help="Show lexicon & SDK status")
 
+    # 5. tools
+    p_tools = subparsers.add_parser("tools", help="Print universal LLM tool schemas (JSON Schema, OpenAI, Anthropic, MCP)")
+    p_tools.add_argument(
+        "--format",
+        choices=["jsonschema", "mcp", "openai", "anthropic"],
+        default="jsonschema",
+        help="Tool schema format (default: jsonschema)",
+    )
+
+    # 6. mcp
+    p_mcp = subparsers.add_parser("mcp", help="Run the zero-dependency Model Context Protocol (MCP) stdio server")
+    p_mcp.add_argument("--data-dir", help="Optional path to TextPrism visual lexicon data/ directory")
+
     args = parser.parse_args(argv)
 
     if args.command == "overlay":
@@ -115,6 +128,17 @@ def main(argv=None) -> int:
         tp = TextPrism()
         print(json.dumps(tp.stats(), indent=2))
         return 0
+
+    if args.command == "tools":
+        from .tools import get_tool_schemas
+
+        print(json.dumps(get_tool_schemas(args.format), indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "mcp":
+        from .mcp_server import run_stdio_server
+
+        return run_stdio_server(data_dir=args.data_dir)
 
     return 1
 

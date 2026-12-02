@@ -41,6 +41,14 @@ from shape_it import (
 )
 from emoji_engine import EmojiEngine
 from utils import normalize_ascii
+from chart_renderer import (
+    render_charts_to_png_files,
+    render_charts_to_data_uris,
+    ensure_chromium_available,
+    ChartRenderUnavailable,
+    sanitize_svg_markup,
+    launch_chromium,
+)
 
 # ─────────────────────────────────────────────────────────────
 # Config
@@ -169,7 +177,7 @@ async def explain(
     language: str = Form("english"),
 ):
     """
-    Accept document text and return a visual explanation HTML.
+    Accept document text and return a visual explanation HTML (Always-PNG charts).
     """
     sections = parse_text_into_sections(text)
     visual_sections = []
@@ -186,11 +194,26 @@ async def explain(
         sec['layout_variant'] = assign_layout_variant(idx, sec)
     theme = select_topic_theme(summary_keywords)
 
+    visual_data = {
+        "title": title,
+        "title_ascii": "",
+        "explanation_ascii": "",
+        "sections": visual_sections,
+        "theme": theme,
+    }
+    try:
+        await attach_chart_pngs(visual_data)
+    except ChartRenderUnavailable as e:
+        print(f"❌ Chart renderer unavailable: {e}")
+        return JSONResponse({"error": str(e)}, status_code=503)
+
     return templates.TemplateResponse("explanation.html", {
         "request": request,
         "title": title,
         "explanation_text": summary_text,
         "explanation_icons": summary_icons,
+        "explanation_png": visual_data.get("explanation_png"),
+        "title_banner_png": visual_data.get("title_banner_png"),
         "summary_text": summary_text,
         "summary_icons": summary_icons,
         "sections": visual_sections,
@@ -219,7 +242,7 @@ async def overlay_api(request: Request):
 
     data = await request.json()
     text = data.get("text", "")
-    if not isinstance(text, str) or not text:
+    if not isinstance(text, str) or not text.strip():
         return JSONResponse({"error": "Missing or empty 'text' field"}, status_code=400)
 
     annotations = data.get("annotations")
@@ -240,6 +263,53 @@ async def overlay_api(request: Request):
     if fmt in ("markdown", "md"):
         return Response(content=result.to_markdown(), media_type="text/markdown; charset=utf-8")
     return JSONResponse(content=result.to_dict())
+
+
+@app.get("/llms.txt")
+async def serve_llms_txt():
+    """Serve machine-readable llms.txt discovery file (llmstxt.org standard)."""
+    path = Path(PROJECT_ROOT) / "llms.txt"
+    if not path.is_file():
+        return Response(content="llms.txt not found", status_code=404, media_type="text/plain; charset=utf-8")
+    return Response(content=path.read_text(encoding="utf-8"), media_type="text/plain; charset=utf-8")
+
+
+@app.get("/llms-full.txt")
+async def serve_llms_full_txt():
+    """Serve full self-contained llms-full.txt reference (llmstxt.org standard)."""
+    path = Path(PROJECT_ROOT) / "llms-full.txt"
+    if not path.is_file():
+        return Response(content="llms-full.txt not found", status_code=404, media_type="text/plain; charset=utf-8")
+    return Response(content=path.read_text(encoding="utf-8"), media_type="text/plain; charset=utf-8")
+
+
+@app.get("/agent/tools", response_class=JSONResponse)
+async def agent_tools(format: str = "jsonschema"):
+    """Return universal LLM tool schemas (`jsonschema`, `mcp`, `openai`, or `anthropic`)."""
+    from textprism.tools import get_tool_schemas
+
+    try:
+        schemas = get_tool_schemas(format=format)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"format": format.lower(), "tools": schemas})
+
+
+@app.post("/agent/call", response_class=JSONResponse)
+async def agent_call(request: Request):
+    """Execute a TextPrism tool by name using universal JSON tool-call payloads."""
+    from textprism.tools import call_tool
+
+    data = await request.json()
+    name = data.get("name", "")
+    arguments = data.get("arguments") or {}
+    if not isinstance(name, str) or not name:
+        return JSONResponse({"error": "Missing required 'name' field"}, status_code=400)
+    try:
+        result = call_tool(name, arguments)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"name": name, "result": result})
 
 
 @app.post("/shape-it", response_class=JSONResponse)
@@ -306,142 +376,204 @@ async def shape_it_api(
     return {"ascii": result, "shape": shape}
 
 
+def build_chart_rules(chart_format: str = "auto", mode: str = "unified") -> str:
+    """
+    Build chart generation instructions for Magic Prompt endpoints.
+
+    Supports:
+    - `auto` (default): LLM picks the best format (Mermaid, SVG, or ASCII) per
+      section AND optionally per sentence based on content. Every section MUST
+      receive at least one visual block.
+    - `mermaid` / `svg` / `ascii`: explicit single-format manual overrides.
+    """
+    fmt = (chart_format or "auto").strip().lower()
+    marker_prefix = "IDEA SECTION" if mode == "map" else "CHART SECTION"
+    ascii_marker = "IDEA SECTION" if mode == "map" else "ASCII SECTION"
+    start_num = 4 if mode == "map" else (7 if mode == "graphics_only" else 8)
+
+    output_hygiene = (
+        f"{start_num - 1}. **CLEAN BLOCK OUTPUT:** Output ONLY the raw chart code inside each code fence. Do NOT add any headers, labels, or captions around blocks (e.g. no \"Code snippet\", \"Plaintext\", or title lines before the code).\n"
+    )
+    start_num += 1
+
+    if fmt == "mermaid":
+        n1, n2, n3, n4, n5 = start_num, start_num + 1, start_num + 2, start_num + 3, start_num + 4
+        return rf"""
+RULES FOR THE CHARTS:
+{output_hygiene}{n1}. Use your creative judgment to create a highly detailed **Mermaid.js** diagram for EVERY section.
+{n2}. **VARIETY: Choose the most suitable Mermaid type (flowchart, sequenceDiagram, pie, classDiagram, stateDiagram-v2, gantt, erDiagram, journey, gitGraph, mindmap, timeline, etc.) depending on the content.**
+{n3}. **CRITICAL: DO NOT put the Mermaid code inside the JSON.**
+{n4}. Instead, AFTER the JSON block, output each section's Mermaid code wrapped in ```mermaid ... ``` code fences.
+{n5}. Separate them by `=== {marker_prefix} X ===` markers (and optionally `=== {marker_prefix} X.Y ===` for a standout sentence).
+"""
+
+    if fmt == "svg":
+        n1, n2, n3, n4, n5 = start_num, start_num + 1, start_num + 2, start_num + 3, start_num + 4
+        return rf"""
+RULES FOR THE CHARTS:
+{output_hygiene}{n1}. Use your creative judgment to draw a highly detailed **SVG** diagram or infographic for EVERY section.
+{n2}. **VARIETY: Choose any SVG chart type or infographic style that best illustrates the concepts. Always include `viewBox="0 0 W H"`, readable fonts, high contrast, and NO `<script>` tags or external URLs.**
+{n3}. **CRITICAL: DO NOT put the SVG code inside the JSON.**
+{n4}. Instead, AFTER the JSON block, output each section's SVG code wrapped in ```svg ... ``` code fences.
+{n5}. Separate them by `=== {marker_prefix} X ===` markers (and optionally `=== {marker_prefix} X.Y ===` for a standout sentence).
+"""
+
+    if fmt == "ascii":
+        n1, n2, n3, n4 = start_num, start_num + 1, start_num + 2, start_num + 3
+        return rf"""
+RULES FOR THE ASCII ART:
+{output_hygiene}{n1}. Use your creative judgment to draw a clean layout, box, or flowchart for EVERY section using the shape-it ASCII style.
+{n2}. **CRITICAL: DO NOT put the ASCII art inside the JSON.**
+{n3}. Instead, AFTER the JSON block, output each section's ASCII art wrapped in ```text ... ``` code fences.
+{n4}. Separate them by `=== {ascii_marker} X ===` markers (and optionally `=== {ascii_marker} X.Y ===` for a standout sentence).
+"""
+
+    # Default: AUTO (AI decides best visual format per section AND per sentence)
+    n1, n2, n3, n4, n5, n6 = (
+        start_num,
+        start_num + 1,
+        start_num + 2,
+        start_num + 3,
+        start_num + 4,
+        start_num + 5,
+    )
+    return rf"""
+RULES FOR THE CHARTS (AUTO — SMART PER-SECTION & PER-SENTENCE VISUAL SELECTION):
+{output_hygiene}{n1}. **MANDATORY SECTION VISUAL:** EVERY section MUST have at least one visual chart block (`=== {marker_prefix} X ===`). Choose the single most suitable format (**Mermaid.js**, **SVG**, or **ASCII**) for each section based on its content:
+   - **Mermaid (` ```mermaid `):** Best for processes, workflows, causality (`flowchart`), actor/system interactions (`sequenceDiagram`), state lifecycles (`stateDiagram-v2`), chronology (`timeline`, `gantt`), concept trees (`mindmap`), schemas (`classDiagram`, `erDiagram`), and proportions (`pie`).
+   - **SVG (` ```svg `):** Best for custom infographics, layered architectures, metric/comparison cards, gauges, visual analogies, and spatial layouts. Always include `viewBox="0 0 W H"`, clear high-contrast colors, readable text, and NO `<script>` tags or external URLs.
+   - **ASCII (` ```text `):** Best for terminal/CLI layouts, code/data structures, formulas, crisp callout boxes, and compact side-by-side comparisons.
+{n2}. **FORMAT VARIETY:** Match each section's format to its meaning rather than forcing every section into the same format. Mix Mermaid, SVG, and ASCII naturally when sections cover different kinds of ideas.
+{n3}. **SENTENCE-LEVEL MIXED VISUALS (OPTIONAL):** Whenever a specific sentence conveys a distinct micro-process, numerical comparison, formula, or visual contrast, you may ALSO attach a compact sentence-level chart in **any format (Mermaid, SVG, or ASCII)** using `=== {marker_prefix} X.Y ===` (where `X` is the 1-based section number and `Y` is the 1-based sentence number). Keep sentence visuals concise (0-1 per section as warranted).
+{n4}. **CRITICAL: DO NOT put any Mermaid, SVG, or ASCII chart code inside the JSON.**
+{n5}. Instead, AFTER the JSON block, output each chart wrapped in its matching code fence (` ```mermaid `, ` ```svg `, or ` ```text `).
+{n6}. Separate every visual block clearly using `=== {marker_prefix} X ===` for sections and `=== {marker_prefix} X.Y ===` for sentences.
+"""
+
+
+def build_style_rules(chart_format: str = "auto", style: str = "visual", mode: str = "unified") -> str:
+    """
+    Build explanation style instructions for Magic Prompt endpoints.
+
+    Supports:
+    - `auto` (default when chart_format/style are 'auto'): LLM picks the most
+      suitable narrative style PER SECTION from the full 13-style catalog,
+      based on the content of that section. An `AUTO STYLE MIX` summary line is
+      required after the JSON for transparency and debugging.
+    - Any explicit style (`visual`, `typography`, `layout`, `frame`, `scene`,
+      `symbolic`, `emotive`, `semantic`, `narrative`, `qa`, `dynamic`,
+      `hybrid`, `multimodal`): locked to that single style for all sections.
+    """
+    chosen = (style or "visual").strip().lower()
+
+    style_catalog = {
+        "visual": """STYLE: VISUAL / ILLUSTRATIVE (Icon-Annotated Explanation)
+- Write clear, informative explanations for each idea.
+- Every sentence starts with a [keyword] tag for icon mapping.
+- Bullets are concise supporting details.""",
+        "typography": """STYLE: TYPOGRAPHY-BASED
+- Focus heavily on titles, headings, and aesthetic emphasis.
+- Use bolding, italics, and varied heading levels to structure the explanation.
+- Keep the text structural and deeply organized.""",
+        "layout": """STYLE: LAYOUT & SPATIAL ARRANGEMENT
+- Focus on structure, hierarchy, and patterns (like organizational charts).
+- Use indentation, bulleted trees, and clear spatial separation to explain concepts.""",
+        "frame": """STYLE: FRAME-BASED (Sequential Panels)
+- Structure each idea section as a PANEL or SCENE in a sequence.
+- Title each section as a panel header: "[icon] Panel 1: The Setup", "[icon] Panel 2: The Conflict", etc.
+- Each sentence is a caption for that panel. Keep sentences short and punchy (max 20 words each).
+- Bullets are scene notes or stage directions.""",
+        "scene": """STYLE: SCENE-BASED / ILLUSTRATIVE
+- Best for storytelling and visual metaphors.
+- Describe the environment, the characters (even abstract ones), and the setting for each concept.
+- Make the reader visualize a specific scenario taking place.""",
+        "symbolic": """STYLE: SYMBOLIC / ICONIC
+- Use emojis or shorthand for quick representation of emotions or objects.
+- Integrate relevant emojis directly into the sentences to reinforce the meaning.
+- Keep the text highly visual and icon-heavy.""",
+        "emotive": """STYLE: EMOTIVE / STYLISTIC ENHANCEMENTS
+- Focus on tone, intensity, and emotional resonance.
+- Use exclamation points, capitalization for emphasis, and passionate vocabulary.
+- The explanation should feel urgent, exciting, and deeply engaging.""",
+        "semantic": """STYLE: SEMANTIC / CONCEPTUAL
+- Conveys logical relationships, like a mind map or an infographic.
+- Explicitly state relationships (e.g., "A causes B", "X is a subset of Y").
+- Use highly structured, tightly coupled definitions and logical derivations.""",
+        "narrative": """STYLE: NARRATIVE (Storytelling-Driven)
+- Write the explanation as a flowing story. Use first-person or third-person narrative voice.
+- Each idea section should feel like a chapter with a beginning, middle, and end.
+- Use vivid transitions between sentences: "This leads to...", "As a result...", "The story unfolds with..."
+- Bullets should read as story facts, not technical specs.""",
+        "qa": """STYLE: Q&A (Socratic Dialogue)
+- For every idea, start the section title as a Question: "[icon] What is X?", "[icon] Why does Y matter?"
+- Answer the question across 3-5 sentences in a direct, conversational tone.
+- Each bullet is a follow-up "Did you know?" fact.
+- Use "You" to address the reader directly.""",
+        "dynamic": """STYLE: INTERACTIVE / DYNAMIC
+- Write as if the text is actively changing or responding to the user.
+- Use phrasing like "Imagine if you clicked this...", "Watch as this transforms...", "Hover over this concept to reveal...".
+- Make the explanation feel like a living, digital interface.""",
+        "hybrid": """STYLE: INTERACTIVE / HYBRID (Text Adventure)
+- Write the explanation as a branching story, map, or text adventure.
+- "You enter the room of Concept X. To your left, you see..."
+- Describe paths, choices, and exploratory mapping.""",
+        "multimodal": """STYLE: MULTIMODAL PEDAGOGICAL MAPPING
+- This is a specialized, integrated combination of three distinct layers.
+- Layer 1: Technical source code snippets or strict pseudo-code.
+- Layer 2: Concrete numerical data or specific metrics.
+- Layer 3: Visual state descriptions (how the system looks at this exact moment).
+- Ensure every section hits all three layers comprehensively.""",
+    }
+
+    if chosen in style_catalog:
+        return "\n" + style_catalog[chosen] + "\n"
+
+    # Default: AUTO STYLE (AI decides the most suitable style PER SECTION)
+    auto_choice_lines = []
+    for idx, (key, block) in enumerate(style_catalog.items(), start=1):
+        label = block.splitlines()[0].replace("STYLE: ", "")
+        auto_choice_lines.append(f"   {idx}. {label} — use when: {AUTO_STYLE_HINTS[key]}")
+    auto_choices = "\n".join(auto_choice_lines)
+
+    return rf"""
+STYLE: AUTO (SMART PER-SECTION NARRATIVE STYLE SELECTION)
+- For EVERY section, choose the single most suitable narrative style from the catalog below based on that section's content and intent. Different sections MAY use different styles when the content genuinely calls for it.
+- Continue to satisfy ALL other rules (granular [keyword] mapping, JSON structure, chart blocks) regardless of style chosen.
+- **STYLE TRANSPARENCY:** After the JSON block and BEFORE the first chart section, add a single line in the exact format:
+  `AUTO STYLE MIX: 1=<style-name>; 2=<style-name>; ...` (section number = chosen style name).
+AVAILABLE STYLE CATALOG:
+{auto_choices}
+"""
+
+
+AUTO_STYLE_HINTS = {
+    "visual": "balanced default for clear, icon-annotated explanations of factual or expository content.",
+    "typography": "reference material, checklists, or documents where headings and hierarchical emphasis aid scanning.",
+    "layout": "organizational structures, architectures, taxonomies, or anything with strong hierarchy/spatial relationships.",
+    "frame": "sequences of events, step-by-step stories, tutorials, or processes that unfold panel by panel.",
+    "scene": "vivid metaphors, physical scenarios, or concepts best understood by imagining a concrete place or moment.",
+    "symbolic": "quick-scan summaries, social-style content, or emotionally-charged lists that benefit from dense emoji cues.",
+    "emotive": "persuasive, motivational, or high-stakes content where urgency and passion improve engagement.",
+    "semantic": "definitions, logical derivations, cause-effect chains, or rigorous conceptual relationships.",
+    "narrative": "histories, biographies, case studies, or any content with a natural beginning-middle-end arc.",
+    "qa": "FAQs, common misconceptions, Socratic teaching, or content naturally framed as questions and answers.",
+    "dynamic": "product demos, UI/UX walkthroughs, simulations, or interactive concepts that respond to user actions.",
+    "hybrid": "decision trees, game-like scenarios, branching choices, or choose-your-own-path explanations.",
+    "multimodal": "engineering or scientific content combining code, metrics, and visual state (all three layers at once).",
+}
+
+
 @app.post("/magic-prompt/unified", response_class=JSONResponse)
 async def get_magic_prompt_unified(request: Request):
     """Unified Phase: Generate a prompt to both structure text and map icons in one go."""
     data = await request.json()
     text = data.get("text", "")
-    chart_format = data.get("chart_format", "ascii")
-    style = data.get("style", "visual")   # visual | narrative | frame | qa
+    chart_format = data.get("chart_format", "auto")
+    style = data.get("style", "auto")   # auto | visual | typography | layout | frame | scene | symbolic | emotive | semantic | narrative | qa | dynamic | hybrid | multimodal
     language = data.get("language", "english")  # english | arabic
-    
-    chart_rules = ""
-    chart_marker = "CHART"
-    
-    if chart_format == "mermaid":
-        chart_rules = r"""
-RULES FOR THE CHARTS:
-8. Use your creative judgment to create a highly detailed **Mermaid.js** diagram for each section.
-9. **VARIETY: Choose the most suitable Mermaid type (flowchart, sequenceDiagram, pie, classDiagram, stateDiagram, gantt, erDiagram, journey, gitGraph, mindmap, timeline, etc.) depend on the content.**
-10. **CRITICAL: DO NOT put the Mermaid code inside the JSON.**
-11. Instead, AFTER the JSON block, output each section's Mermaid code wrapped in ```mermaid ... ``` code fences.
-12. Separate them by `=== CHART SECTION X ===` markers.
-"""
-    elif chart_format == "svg":
-        chart_rules = r"""
-RULES FOR THE CHARTS:
-8. Use your creative judgment to draw a highly detailed **SVG** diagram for each section.
-9. **VARIETY: You are free to choose any SVG chart type or infographic style that best illustrates the concepts.**
-10. **CRITICAL: DO NOT put the SVG code inside the JSON.**
-11. Instead, AFTER the JSON block, output each section's SVG code wrapped in ```xml ... ``` or ```svg ... ``` code fences.
-12. Separate them by `=== CHART SECTION X ===` markers.
-"""
-    else:
-        chart_marker = "ASCII"
-        chart_rules = r"""
-RULES FOR THE ASCII ART: 
-8. Use your creative judgment to 'draw' a layout for each section using the shape-it ASCII style. 
-9. **CRITICAL: DO NOT put the ASCII art inside the JSON.** 
-10. Instead, AFTER the JSON block, output each section's ASCII art wrapped in ```text ... ``` code fences. 
-11. Separate them by `=== ASCII SECTION X ===` markers.
-"""
 
-    style_rules = ""
-    if style == "typography":
-        style_rules = """
-STYLE: TYPOGRAPHY-BASED
-- Focus heavily on titles, headings, and aesthetic emphasis.
-- Use bolding, italics, and varied heading levels to structure the explanation.
-- Keep the text structural and deeply organized.
-"""
-    elif style == "layout":
-        style_rules = """
-STYLE: LAYOUT & SPATIAL ARRANGEMENT
-- Focus on structure, hierarchy, and patterns (like organizational charts).
-- Use indentation, bulleted trees, and clear spatial separation to explain concepts.
-"""
-    elif style == "frame":
-        style_rules = """
-STYLE: FRAME-BASED (Sequential Panels)
-- Structure each idea section as a PANEL or SCENE in a sequence.
-- Title each section as a panel header: "[icon] Panel 1: The Setup", "[icon] Panel 2: The Conflict", etc.
-- Each sentence is a caption for that panel. Keep sentences short and punchy (max 20 words each).
-- Bullets are scene notes or stage directions.
-"""
-    elif style == "scene":
-        style_rules = """
-STYLE: SCENE-BASED / ILLUSTRATIVE
-- Best for storytelling and visual metaphors.
-- Describe the environment, the characters (even abstract ones), and the setting for each concept.
-- Make the reader visualize a specific scenario taking place.
-"""
-    elif style == "symbolic":
-        style_rules = """
-STYLE: SYMBOLIC / ICONIC
-- Use emojis or shorthand for quick representation of emotions or objects.
-- Integrate relevant emojis directly into the sentences to reinforce the meaning.
-- Keep the text highly visual and icon-heavy.
-"""
-    elif style == "emotive":
-        style_rules = """
-STYLE: EMOTIVE / STYLISTIC ENHANCEMENTS
-- Focus on tone, intensity, and emotional resonance.
-- Use exclamation points, capitalization for emphasis, and passionate vocabulary.
-- The explanation should feel urgent, exciting, and deeply engaging.
-"""
-    elif style == "semantic":
-        style_rules = """
-STYLE: SEMANTIC / CONCEPTUAL
-- Conveys logical relationships, like a mind map or an infographic.
-- Explicitly state relationships (e.g., "A causes B", "X is a subset of Y").
-- Use highly structured, tightly coupled definitions and logical derivations.
-"""
-    elif style == "narrative":
-        style_rules = """
-STYLE: NARRATIVE (Storytelling-Driven)
-- Write the explanation as a flowing story. Use first-person or third-person narrative voice.
-- Each idea section should feel like a chapter with a beginning, middle, and end.
-- Use vivid transitions between sentences: "This leads to...", "As a result...", "The story unfolds with..."
-- Bullets should read as story facts, not technical specs.
-"""
-    elif style == "qa":
-        style_rules = """
-STYLE: Q&A (Socratic Dialogue)
-- For every idea, start the section title as a Question: "[icon] What is X?", "[icon] Why does Y matter?"
-- Answer the question across 3-5 sentences in a direct, conversational tone.
-- Each bullet is a follow-up "Did you know?" fact.
-- Use "You" to address the reader directly.
-"""
-    elif style == "dynamic":
-        style_rules = """
-STYLE: INTERACTIVE / DYNAMIC
-- Write as if the text is actively changing or responding to the user.
-- Use phrasing like "Imagine if you clicked this...", "Watch as this transforms...", "Hover over this concept to reveal...".
-- Make the explanation feel like a living, digital interface.
-"""
-    elif style == "hybrid":
-        style_rules = """
-STYLE: INTERACTIVE / HYBRID (Text Adventure)
-- Write the explanation as a branching story, map, or text adventure.
-- "You enter the room of Concept X. To your left, you see..."
-- Describe paths, choices, and exploratory mapping.
-"""
-    elif style == "multimodal":
-        style_rules = """
-STYLE: MULTIMODAL PEDAGOGICAL MAPPING
-- This is a specialized, integrated combination of three distinct layers.
-- Layer 1: Technical source code snippets or strict pseudo-code.
-- Layer 2: Concrete numerical data or specific metrics.
-- Layer 3: Visual state descriptions (how the system looks at this exact moment).
-- Ensure every section hits all three layers comprehensively.
-"""
-    else:  # default: visual
-        style_rules = """
-STYLE: VISUAL / ILLUSTRATIVE (Default — Icon-Annotated Explanation)
-- Write clear, informative explanations for each idea.
-- Every sentence starts with a [keyword] tag for icon mapping.
-- Bullets are concise supporting details.
-"""
+    chart_rules = build_chart_rules(chart_format, mode="unified")
+    style_rules = build_style_rules(chart_format=chart_format, style=style, mode="unified")
 
     language_rules = ""
     if language == "arabic":
@@ -514,36 +646,14 @@ async def get_magic_prompt_graphics_only(request: Request):
     """Generate a prompt for an LLM to suggest icons & diagrams WITHOUT modifying the original text."""
     data = await request.json()
     text = data.get("text", "")
-    chart_format = data.get("chart_format", "ascii")
+    chart_format = data.get("chart_format", "auto")
     language = data.get("language", "english")
 
-    if chart_format == "mermaid":
-        chart_rules = r"""
-RULES FOR THE CHARTS:
-7. Create a detailed **Mermaid.js** diagram for each section that visualizes the concepts/relationships in the original text.
-8. **CRITICAL: DO NOT put the Mermaid code inside the JSON.**
-9. Instead, AFTER the JSON block, output each section's Mermaid code wrapped in ```mermaid ... ``` code fences.
-10. Separate them by `=== CHART SECTION X ===` markers.
-"""
-    elif chart_format == "svg":
-        chart_rules = r"""
-RULES FOR THE CHARTS:
-7. Draw a detailed **SVG** diagram or infographic for each section that visualizes the concepts in the original text.
-8. **CRITICAL: DO NOT put the SVG code inside the JSON.**
-9. Instead, AFTER the JSON block, output each section's SVG code wrapped in ```svg ... ``` code fences.
-10. Separate them by `=== CHART SECTION X ===` markers.
-"""
-    else:
-        chart_rules = r"""
-RULES FOR THE ASCII ART:
-7. Draw a layout or flowchart for each section using ASCII art that visualizes the concepts in the original text.
-8. **CRITICAL: DO NOT put the ASCII art inside the JSON.**
-9. Instead, AFTER the JSON block, output each section's ASCII art wrapped in ```text ... ``` code fences.
-10. Separate them by `=== ASCII SECTION X ===` markers.
-"""
+    chart_rules = build_chart_rules(chart_format, mode="graphics_only")
 
     lang_note = (
-        "- Keep all [keyword] tags in English (e.g., [rocket], [heart]), while keeping the Arabic original sentences untouched."
+        "- Keep all [keyword] tags in English (e.g., [rocket], [heart]), while keeping the Arabic original sentences untouched.\n"
+        "- ARABIC NOTE: The original text is in Arabic. Do NOT translate, transliterate, or rewrite it — annotate it in place."
         if language == "arabic"
         else "- Keep all [keyword] tags as general English nouns (e.g., [heart], [rocket], [shield])."
     )
@@ -607,57 +717,12 @@ async def get_magic_prompt_map(request: Request):
     """Phase 2: Generate a prompt to map distilled text to our Visual Lexicon JSON."""
     data = await request.json()
     distilled_text = data.get("text", "")
-    chart_format = data.get("chart_format", "ascii")
-    style = data.get("style", "visual")
+    chart_format = data.get("chart_format", "auto")
+    style = data.get("style", "auto")
     language = data.get("language", "english")
-    
-    chart_rules = ""
-    if chart_format == "mermaid":
-        chart_rules = r"""
-GRAPH RULES:
-4. For each idea, provide a custom Mermaid.js diagram.
-5. **VARIETY: Choose the best Mermaid type (Sequence, Pie, Gantt, Mindmap, etc.) for each idea.**
-6. **CRITICAL: DO NOT put the chart code inside the JSON.**
-7. Instead, AFTER the JSON block, output each idea's chart. You MUST wrap EVERY block in code fences (`mermaid`).
-8. Separate them clearly: `=== IDEA SECTION X ===`.
-"""
-    elif chart_format == "svg":
-        chart_rules = r"""
-GRAPH RULES:
-4. For each idea, provide a custom SVG diagram.
-5. **VARIETY: Choose any SVG chart type or infographic style that best illustrates this specific idea.**
-6. **CRITICAL: DO NOT put the SVG code inside the JSON.**
-7. Instead, AFTER the JSON block, output each idea's SVG code wrapped in ```xml ... ``` code fences.
-8. Separate them clearly: `=== IDEA SECTION X ===`.
-"""
-    else:
-        chart_rules = r"""
-GRAPH RULES:
-4. For each idea, provide a custom ASCII art drawing in the shape-it style.
-5. **CRITICAL: DO NOT put the ASCII art inside the JSON.**
-6. Instead, AFTER the JSON block, output each idea's ASCII art wrapped in ```text ... ``` code fences.
-7. Separate them clearly: `=== IDEA SECTION X ===`.
-"""
 
-    style_rules = ""
-    if style == "narrative":
-        style_rules = """
-STYLE: NARRATIVE (Storytelling-Driven)
-- Use a storytelling voice.
-- Each idea section is as a narrative chapter.
-"""
-    elif style == "frame":
-        style_rules = """
-STYLE: FRAME-BASED (Sequential Panels)
-- Each idea is a visual panel/scene.
-"""
-    elif style == "qa":
-        style_rules = """
-STYLE: Q&A (Socratic Dialogue)
-- Each section starts with a Question title.
-"""
-    else:
-        style_rules = "STYLE: VISUAL (Standard icon-rich explanation)"
+    chart_rules = build_chart_rules(chart_format, mode="map")
+    style_rules = build_style_rules(chart_format=chart_format, style=style, mode="map")
 
     language_rules = ""
     if language == "arabic":
@@ -739,6 +804,8 @@ def clean_json_garbage(json_str):
     """Deep cleanup for common LLM JSON mistakes like trailing commas."""
     # Remove trailing commas before closing braces/brackets
     json_str = re.sub(r',\s*([\]}])', r'\1', json_str)
+    # Strip raw C0 control characters (invalid inside JSON strings; LLMs emit them)
+    json_str = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', json_str)
     # Ensure quotes are double for basic JSON
     if "'" in json_str and '"' not in json_str:
         json_str = json_str.replace("'", '"')
@@ -808,14 +875,8 @@ def normalize_mermaid(content):
     if not content:
         return content
     
-    # Strip fences if they somehow got through
-    c = content.strip()
-    if c.startswith('```'):
-        lines = c.splitlines()
-        if len(lines) > 2:
-            c = "\n".join(lines[1:-1]).strip()
-        else:
-            c = ""
+    # Strip fences / noise if they somehow got through
+    c = strip_chart_noise(content)
     
     if not c:
         return content
@@ -826,6 +887,16 @@ def normalize_mermaid(content):
         'statediagram', 'statediagram-v2', 'gantt', 'erdiagram', 'journey', 
         'gitgraph', 'mindmap', 'timeline', 'quadrantchart', 'sankey', 'xychart'
     ]
+
+    # LLMs often HTML-escape ampersands/brackets inside Mermaid labels; Mermaid
+    # would render the entities literally, so decode them back to raw characters.
+    entity_map = {'&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'"}
+    for ent, ch in entity_map.items():
+        if ent in c:
+            c = c.replace(ent, ch)
+
+    # Trim trailing whitespace per line so diagrams render cleanly
+    c = "\n".join(line.rstrip() for line in c.splitlines())
     
     # Check if the first line starts with a mermaid type but contains more text
     lower_first = first_line.lower()
@@ -859,52 +930,136 @@ def normalize_mermaid(content):
             
     return c
 
+def _strip_fence_layers(content: str) -> str:
+    """
+    Repeatedly strip ALL surrounding markdown code fence layers (backticks or
+    tildes, any length >= 3, optional language tag, optional indentation).
+    Handles LLMs that double-wrap charts (e.g. ```text containing ```mermaid).
+    """
+    c = content.strip()
+    fence_re = re.compile(r'^[ \t]*(`{3,}|~{3,})[\w+-]*[ \t]*\r?\n', re.IGNORECASE)
+    fence_end_re = re.compile(r'\r?\n[ \t]*(`{3,}|~{3,})[ \t]*$', re.IGNORECASE)
+
+    for _ in range(4):
+        m_start = fence_re.match(c)
+        m_end = fence_end_re.search(c)
+        if m_start and m_end:
+            c = c[m_start.end():m_end.start()].strip()
+        elif m_start:
+            c = c[m_start.end():].strip()
+        elif m_end:
+            c = c[:m_end.start()].strip()
+        else:
+            break
+    return c
+
+
+# Chat-UI copy artifacts & decorative junk that LLM responses sometimes carry
+# (e.g. Gemini's "Code snippet" / "Plaintext" block headers pasted back in).
+CHART_NOISE_LINE_RE = re.compile(
+    r'^(?:code[\s_-]*snippet[s]?|plaintext|plain[\s_-]*text|code|snippet|diagram|chart|'
+    r'output|result|ascii|mermaid|svg|drawing|graphic[s]?|visual)[\s:.\-]*$',
+    re.IGNORECASE,
+)
+DECORATIVE_LINE_RE = re.compile(r'^[-=_*~]{3,}$')
+
+
+def _strip_noise_lines(content: str) -> str:
+    """Remove leading chat-UI noise / decorative separator lines before chart content."""
+    lines = content.splitlines()
+    while lines:
+        stripped = lines[0].strip()
+        if not stripped or CHART_NOISE_LINE_RE.match(stripped) or DECORATIVE_LINE_RE.match(stripped):
+            lines.pop(0)
+        else:
+            break
+    # Also drop trailing noise/decoration
+    while lines:
+        stripped = lines[-1].strip()
+        if not stripped or CHART_NOISE_LINE_RE.match(stripped) or DECORATIVE_LINE_RE.match(stripped):
+            lines.pop()
+        else:
+            break
+    return "\n".join(lines).strip()
+
+
+def strip_chart_noise(content: str) -> str:
+    """Strip all fence layers and chat-UI noise lines to expose the raw chart source."""
+    if not content:
+        return ""
+    return _strip_noise_lines(_strip_fence_layers(content))
+
+
 def detect_chart_type(content):
-    """Auto-detect if a text block is SVG, Mermaid.js, or text/ASCII art."""
+    """Auto-detect if a text block is SVG, Mermaid.js, or text/ASCII art.
+
+    Robust against fence layers, chat-UI copy artifacts ("Code snippet",
+    "Plaintext" header chips), decorative separators, and leading indentation.
+    """
     if not content:
         return 'ascii'
-    
-    # Strip everything for detection purposes
-    c = content.strip()
-    
-    # If it starts with markdown code fence, look inside it
-    # This handles LLMs that wrap Mermaid in fences inside our CHART SECTION tags
-    if c.startswith('```'):
-        # Remove the first line (the fence) and the last line (the fence)
-        lines = c.splitlines()
-        if len(lines) > 2:
-            c = "\n".join(lines[1:-1]).strip()
-        else:
-            c = ""
+
+    # Repeatedly unwrap fences and drop noise lines
+    c = strip_chart_noise(content)
 
     if not c:
         return 'ascii'
 
-    if c.startswith('<svg') or c.startswith('<?xml'):
+    first_line = c.splitlines()[0].strip()
+    low_first = first_line.lower()
+    if low_first.startswith('<svg') or low_first.startswith('<?xml'):
         return 'svg'
-    
-    # Improved Mermaid detection: skip leading empty lines and comments
-    lines = c.splitlines()
-    first_meaningful_line = ""
-    for line in lines:
-        stripped = line.strip()
-        if stripped and not stripped.startswith('%%'):
-            first_meaningful_line = stripped.lower()
-            break
-            
+
     # Expanded keyword list for modern Mermaid
     mermaid_kws = {
-        'graph', 'flowchart', 'sequencediagram', 'pie', 'classdiagram', 
-        'statediagram', 'statediagram-v2', 'gantt', 'erdiagram', 'journey', 
+        'graph', 'flowchart', 'sequencediagram', 'pie', 'classdiagram',
+        'statediagram', 'statediagram-v2', 'gantt', 'erdiagram', 'journey',
         'gitgraph', 'mindmap', 'timeline', 'quadrantchart', 'sankey', 'xychart',
-        'mermaid' # Added as fallback
+        'mermaid'  # fence-language fallback
     }
-    
-    first_word = first_meaningful_line.split()[0].replace(':', '') if first_meaningful_line.split() else ""
-    if first_word in mermaid_kws:
-        return 'mermaid'
-        
+
+    # Inspect the first few meaningful lines (not just the first) so that any
+    # noise line that survived still cannot hide a chart below it.
+    scanned = 0
+    for line in c.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith('%%'):
+            continue
+        scanned += 1
+        low = stripped.lower()
+        if low.startswith('<svg'):
+            return 'svg'
+        first_word = low.split()[0].replace(':', '')
+        # Mermaid v10+ diagram types may carry suffixes: flowchart-v2, xychart-beta, sankey-beta
+        base_word = first_word.split('-')[0]
+        if first_word in mermaid_kws or base_word in mermaid_kws:
+            return 'mermaid'
+        if scanned >= 4:
+            break
+
     return 'ascii'
+
+
+def clean_chart_block(raw_block: str, pad_ascii: bool = True):
+    """
+    Detect chart type (`mermaid`, `svg`, or `ascii`) and return `(cleaned_content, chart_type)`.
+    Strips all fence layers and chat-UI noise lines, normalizes Mermaid headers,
+    sanitizes inline SVG, and normalizes ASCII diagrams safely. A chart block can
+    never be misclassified just because the LLM response carried wrappers.
+    """
+    if not raw_block or not raw_block.strip():
+        return "", "ascii"
+
+    stripped = raw_block.strip()
+    chart_type = detect_chart_type(stripped)
+
+    if chart_type in ("mermaid", "svg"):
+        cleaned = strip_chart_noise(stripped)
+        if chart_type == "svg":
+            return sanitize_svg_markup(cleaned), "svg"
+        return normalize_mermaid(cleaned), "mermaid"
+
+    return normalize_ascii(raw_block, pad=pad_ascii), "ascii"
 
 
 def parse_hybrid_to_visual_data(raw_text):
@@ -974,9 +1129,19 @@ def parse_hybrid_to_visual_data(raw_text):
         try:
             key = parts[i].strip()
             block = parts[i+1].strip('\r\n')
-            block = re.sub(r'^```[\w]*\s*\n', '', block)
-            block = re.sub(r'\n```\s*$', '', block)
+            # Strip fence layers robustly (backticks/tildes, any language tag,
+            # optional indentation, possibly multiple layers)
+            block = _strip_fence_layers(block)
             ascii_blocks[key] = block
+            # Normalize numeric keys ("01", "1.0", "2.") so LLM numbering
+            # variants still match the canonical "1", "1.2" lookups
+            try:
+                num = float(key)
+                normalized = str(int(num)) if num == int(num) else str(num)
+                if normalized != key:
+                    ascii_blocks[normalized] = block
+            except (ValueError, OverflowError):
+                pass
         except Exception: pass
     
     # Process sections
@@ -1003,11 +1168,12 @@ def parse_hybrid_to_visual_data(raw_text):
             sent_shape = s_shapes[0] if s_shapes else "none"
             
             sent_ascii = ""
+            sent_chart_type = "ascii"
             ai_key = f"{idx+1}.{s_idx+1}"
             ai_drawn_ascii = ascii_blocks.get(ai_key)
             
             if ai_drawn_ascii:
-                sent_ascii = normalize_ascii(ai_drawn_ascii)
+                sent_ascii, sent_chart_type = clean_chart_block(ai_drawn_ascii, pad_ascii=False)
             elif sent_shape != 'none':
                 # Draw even if s_clean is relatively short
                 draw_text = s_clean if s_clean else (s_kws[0] if s_kws else "Concept")
@@ -1022,23 +1188,14 @@ def parse_hybrid_to_visual_data(raw_text):
                 'text': s_clean,
                 'icon': sent_icon,
                 'shape': sent_shape,
-                'ascii': sent_ascii
+                'ascii': sent_ascii,
+                'chart_type': sent_chart_type,
             })
 
         reconstructed_content = " ".join([s.get('text', '') for s in processed_sentences]) or raw_content
         sec_key = str(idx + 1)
         raw_ai_ascii = ascii_blocks.get(sec_key, section.get('raw_ascii', ''))
-        # Strip block completely before detection to avoid fence interference
-        stripped_raw = raw_ai_ascii.strip() if raw_ai_ascii else ""
-        chart_type = detect_chart_type(stripped_raw)
-        # Skip normalize_ascii entirely for charts to prevent any byte-level corruption/padding
-        if chart_type in ('mermaid', 'svg'):
-            # Just do basic fence stripping if present, then a clean strip
-            clean_chart = re.sub(r'^```[\w]*\s*\n', '', stripped_raw)
-            clean_chart = re.sub(r'\n```\s*$', '', clean_chart)
-            ascii_box = normalize_mermaid(clean_chart.strip())
-        else:
-            ascii_box = normalize_ascii(raw_ai_ascii, pad=True) if raw_ai_ascii else ""
+        ascii_box, chart_type = clean_chart_block(raw_ai_ascii, pad_ascii=True)
 
         if not sec_title_kws and sec_title:
             sec_title_kws = extract_keywords(sec_title, 2)
@@ -1102,11 +1259,18 @@ def parse_hybrid_to_visual_data(raw_text):
     }
 
 @app.post("/render-magic", response_class=HTMLResponse)
-async def render_magic(request: Request, data: str = Form(...), language: str = Form("english")):
-    """Render a visual explanation from AI-generated Hybrid format."""
+async def render_magic(request: Request, data: str = Form(""), language: str = Form("english")):
+    """Render a visual explanation from AI-generated Hybrid format.
+
+    Always-PNG chart mode: every generated chart (Mermaid, SVG, ASCII — sections,
+    sentences, banners, dividers, callouts, flows) is rendered server-side to a
+    content-sized 2x PNG embedded as a data URI. Strict mode: a clear error is
+    returned when Chromium/Playwright is unavailable.
+    """
     try:
         raw_text = data.strip()
         visual_data = parse_hybrid_to_visual_data(raw_text)
+        await attach_chart_pngs(visual_data)
 
         return templates.TemplateResponse("explanation.html", {
             "request": request,
@@ -1114,47 +1278,218 @@ async def render_magic(request: Request, data: str = Form(...), language: str = 
             "title_icons": visual_data["title_icons"],
             "explanation_text": visual_data["explanation_text"],
             "explanation_icons": visual_data["explanation_icons"],
+            "explanation_png": visual_data.get("explanation_png"),
+            "title_banner_png": visual_data.get("title_banner_png"),
             "sections": visual_data["sections"],
             "original_text": "Manual AI Input",
             "language": language,
             "theme": visual_data.get("theme", DEFAULT_THEME),
         })
+    except ChartRenderUnavailable as e:
+        print(f"❌ Chart renderer unavailable: {e}")
+        return JSONResponse({"error": str(e)}, status_code=503)
     except Exception as e:
         print(f"❌ Render Magic Error: {e}")
         import traceback
         traceback.print_exc()
         return HTMLResponse(content=f"Error rendering visual explanation: {str(e)}", status_code=400)
 
+
+async def attach_chart_pngs(visual_data: dict) -> None:
+    """
+    Always-PNG mode: batch-render every chart in `visual_data` (section charts,
+    sentence charts, separators, callouts, flows, title banner, summary visual)
+    to content-sized 2x PNG data URIs and attach them for the template.
+    Raises ChartRenderUnavailable when Chromium is not available (strict mode).
+    """
+    sections = visual_data.get("sections") or []
+    render_queue = []
+
+    title_banner_content = ""
+    if visual_data.get('title_ascii'):
+        title_banner_content = visual_data['title_ascii']
+    elif visual_data.get('title'):
+        title_banner_content = draw_banner(visual_data['title'][:30])
+    if title_banner_content:
+        render_queue.append({"id": "title_banner", "chart_type": "ascii",
+                             "content": title_banner_content, "variant": "banner"})
+
+    if visual_data.get('explanation_ascii'):
+        render_queue.append({"id": "summary_visual", "chart_type": "ascii",
+                             "content": visual_data['explanation_ascii'], "variant": "default"})
+
+    for sec_idx, visual in enumerate(sections, start=1):
+        if visual.get('ascii_separator'):
+            render_queue.append({"id": f"sec_{sec_idx}_separator", "chart_type": "ascii",
+                                 "content": visual['ascii_separator'], "variant": "separator"})
+        if visual.get('ascii_box'):
+            render_queue.append({"id": f"sec_{sec_idx}_chart", "chart_type": visual.get('chart_type', 'ascii'),
+                                 "content": visual['ascii_box'], "variant": "default"})
+        for sent_idx, sent in enumerate(visual.get('sentences') or [], start=1):
+            if sent.get('ascii'):
+                render_queue.append({"id": f"sec_{sec_idx}_sent_{sent_idx}_chart",
+                                     "chart_type": sent.get('chart_type', 'ascii'),
+                                     "content": sent['ascii'], "variant": "sentence"})
+        if visual.get('ascii_callout'):
+            render_queue.append({"id": f"sec_{sec_idx}_callout", "chart_type": "ascii",
+                                 "content": visual['ascii_callout'], "variant": "default"})
+        if visual.get('ascii_flow'):
+            render_queue.append({"id": f"sec_{sec_idx}_flow", "chart_type": "ascii",
+                                 "content": visual['ascii_flow'], "variant": "default"})
+
+    uris = await render_charts_to_data_uris(render_queue, scale=2.0)
+
+    if title_banner_content:
+        visual_data['title_banner_png'] = uris.get("title_banner")
+    if visual_data.get('explanation_ascii'):
+        visual_data['explanation_png'] = uris.get("summary_visual")
+
+    for sec_idx, visual in enumerate(sections, start=1):
+        if visual.get('ascii_separator'):
+            visual['separator_png'] = uris.get(f"sec_{sec_idx}_separator")
+        if visual.get('ascii_box'):
+            visual['chart_png'] = uris.get(f"sec_{sec_idx}_chart")
+        for sent_idx, sent in enumerate(visual.get('sentences') or [], start=1):
+            if sent.get('ascii'):
+                sent['chart_png'] = uris.get(f"sec_{sec_idx}_sent_{sent_idx}_chart")
+        if visual.get('ascii_callout'):
+            visual['callout_png'] = uris.get(f"sec_{sec_idx}_callout")
+        if visual.get('ascii_flow'):
+            visual['flow_png'] = uris.get(f"sec_{sec_idx}_flow")
+
 @app.post("/export-md")
-async def export_markdown(background_tasks: BackgroundTasks, text: str = Form(...)):
-    """Generate a Markdown version of the visual explanation bundled in a ZIP with assets."""
+async def export_markdown(background_tasks: BackgroundTasks, text: str = Form("")):
+    """
+    Generate a self-contained Markdown folder bundled in a ZIP:
+      <BaseName>/
+        <BaseName>.md
+        assets/
+          <icon files...>
+          <static 2x PNG images for all charts, title banner, dividers, callouts & flows>
+    """
     temp_dir = tempfile.mkdtemp()
     try:
+        # Strict Always-PNG mode: markdown export requires the Chromium renderer
+        ensure_chromium_available()
         visual_data = parse_hybrid_to_visual_data(text.strip())
         md = []
-        
-        assets_dir = Path(temp_dir) / "assets"
-        assets_dir.mkdir(exist_ok=True)
-        
+
+        raw_title = visual_data['title'] or "Visual_Explanation"
+        words = [w for w in re.split(r'\W+', raw_title) if w]
+        base_name = "_".join(words[:3]) if words else "TextPrism_Export"
+        md_filename = f"{base_name}.md"
+
+        bundle_root = Path(temp_dir) / base_name
+        assets_dir = bundle_root / "assets"
+        assets_dir.mkdir(parents=True, exist_ok=True)
+
         # Helper to handle icons: copy to assets and return relative path
         def process_icon(icon):
             if not icon or icon['type'] == 'none' or not icon.get('path'):
                 return None
-            
-            # Source path on server
+
             src_path = os.path.join(DATA_DIR, icon['path'])
             if not os.path.exists(src_path):
                 return None
-            
-            # Target path in zip
+
             ext = os.path.splitext(src_path)[1]
             safe_kw = re.sub(r'[^\w\s-]', '', icon['keyword']).strip().replace(' ', '_')
             target_filename = f"{safe_kw}_{hash(icon['path']) % 10000}{ext}"
             target_path = assets_dir / target_filename
-            
-            # Copy file
+
             shutil.copy2(src_path, target_path)
             return f"assets/{target_filename}"
+
+        # Collect ALL charts, title banner, summary visual, dividers, callouts & flows
+        # for a single batched headless Chromium render to static PNGs.
+        render_queue = []
+
+        title_banner_content = ""
+        if visual_data.get('title_ascii'):
+            title_banner_content = visual_data['title_ascii']
+        elif visual_data.get('title'):
+            title_banner_content = draw_banner(visual_data['title'][:30])
+        if title_banner_content:
+            render_queue.append({
+                "id": "title_banner",
+                "chart_type": "ascii",
+                "content": title_banner_content,
+                "variant": "banner",
+            })
+
+        if visual_data.get('explanation_ascii'):
+            render_queue.append({
+                "id": "summary_visual",
+                "chart_type": "ascii",
+                "content": visual_data['explanation_ascii'],
+                "variant": "default",
+            })
+
+        for sec_idx, visual in enumerate(visual_data["sections"], start=1):
+            if visual.get('ascii_separator'):
+                render_queue.append({
+                    "id": f"sec_{sec_idx}_separator",
+                    "chart_type": "ascii",
+                    "content": visual['ascii_separator'],
+                    "variant": "separator",
+                })
+            if visual.get('ascii_box'):
+                render_queue.append({
+                    "id": f"sec_{sec_idx}_chart",
+                    "chart_type": visual.get('chart_type', 'ascii'),
+                    "content": visual['ascii_box'],
+                    "variant": "default",
+                })
+            for sent_idx, sent in enumerate(visual.get('sentences') or [], start=1):
+                if sent.get('ascii'):
+                    render_queue.append({
+                        "id": f"sec_{sec_idx}_sent_{sent_idx}_chart",
+                        "chart_type": sent.get('chart_type', 'ascii'),
+                        "content": sent['ascii'],
+                        "variant": "sentence",
+                    })
+            if visual.get('ascii_callout'):
+                render_queue.append({
+                    "id": f"sec_{sec_idx}_callout",
+                    "chart_type": "ascii",
+                    "content": visual['ascii_callout'],
+                    "variant": "default",
+                })
+            if visual.get('ascii_flow'):
+                render_queue.append({
+                    "id": f"sec_{sec_idx}_flow",
+                    "chart_type": "ascii",
+                    "content": visual['ascii_flow'],
+                    "variant": "default",
+                })
+
+        # Guaranteed rendering: invalid charts fall back to code-card PNGs,
+        # so every queued visual becomes a static image in the bundle.
+        rendered_pngs = await render_charts_to_png_files(render_queue, assets_dir, scale=2.0)
+
+        def emit_visual(item_id: str, alt_text: str, raw_content: str, chart_type: str = "ascii"):
+            png_name = rendered_pngs.get(item_id)
+            if png_name:
+                safe_alt = re.sub(r'[\[\]\r\n]+', ' ', alt_text).strip() or "Diagram"
+                md.append("")
+                md.append(f"![{safe_alt}](assets/{png_name})")
+                md.append("")
+                return
+            # Graceful fallback if Playwright/Chromium couldn't rasterize this block
+            md.append("")
+            if chart_type == 'mermaid':
+                md.append("```mermaid")
+                md.append(raw_content.strip())
+                md.append("```")
+            elif chart_type == 'svg':
+                md.append("```xml")
+                md.append(raw_content.strip())
+                md.append("```")
+            else:
+                md.append("```")
+                md.append(raw_content)
+                md.append("```")
+            md.append("")
 
         # 1. Title Section
         icons_prefix = ""
@@ -1162,41 +1497,41 @@ async def export_markdown(background_tasks: BackgroundTasks, text: str = Form(..
             rel_src = process_icon(icon)
             if rel_src:
                 icons_prefix += f'<img src="{rel_src}" alt="{icon["keyword"]}" width="48"> '
-                # Fallback for old viewers
                 icons_prefix += f'<!-- ![{icon["keyword"]}]({rel_src}) -->'
             elif icon['type'] != 'none':
                 icons_prefix += f"[{icon['keyword']}] "
-                
+
         md.append(f"# {icons_prefix}{visual_data['title'] or 'Visual Explanation'}")
-        if visual_data.get('title_ascii'):
-            md.append("\n```\n" + visual_data['title_ascii'] + "\n```\n")
-        elif visual_data['title']:
-            md.append("\n```\n" + draw_banner(visual_data['title'][:30]) + "\n```\n")
+        if title_banner_content:
+            emit_visual("title_banner", f"{visual_data['title'] or 'Document'} Banner", title_banner_content, "ascii")
 
         # 2. Summary Section
         md.append("## 📋 Summary")
         if visual_data.get('explanation_ascii'):
-            md.append("\n```\n" + visual_data['explanation_ascii'] + "\n```\n")
-            
+            emit_visual("summary_visual", "Summary Diagram", visual_data['explanation_ascii'], "ascii")
+
         icons_line = ""
         for icon in visual_data["explanation_icons"]:
             rel_src = process_icon(icon)
             if rel_src:
                 icons_line += f'<img src="{rel_src}" alt="{icon["keyword"]}" width="32"> '
-            
-        md.append(visual_data["explanation_text"][:2000]) # Increased length
+
+        md.append(visual_data["explanation_text"][:2000])
         if icons_line:
             md.append("\n" + icons_line)
         md.append("\n---\n")
 
         # 3. Sections — order matches explanation.html template:
         #    ascii_separator → header → ascii_box → sentences → ascii_callout → ascii_flow → bullets
-        for visual in visual_data["sections"]:
-            # 3a. ascii_separator BEFORE header (decorative divider)
+        for sec_idx, visual in enumerate(visual_data["sections"], start=1):
             if visual.get('ascii_separator'):
-                md.append("```\n" + visual['ascii_separator'] + "\n```")
+                emit_visual(
+                    f"sec_{sec_idx}_separator",
+                    f"Section {sec_idx} Divider",
+                    visual['ascii_separator'],
+                    "ascii",
+                )
 
-            # 3b. Section header
             if visual['title']:
                 icons_str = ""
                 for icon in visual['title_icons']:
@@ -1207,32 +1542,22 @@ async def export_markdown(background_tasks: BackgroundTasks, text: str = Form(..
                         icons_str += f"[{icon['keyword']}] "
                 md.append(f"### {icons_str}{visual['title']}")
 
-            # 3c. ascii_box AFTER header (main diagram)
             if visual.get('ascii_box'):
-                md.append("") # Blank line before code block
-                chart_type = visual.get('chart_type', 'ascii')
-                if chart_type == 'mermaid':
-                    md.append("```mermaid")
-                    md.append(visual['ascii_box'].strip())
-                    md.append("```")
-                elif chart_type == 'svg':
-                    md.append("```xml")
-                    md.append(visual['ascii_box'].strip())
-                    md.append("```")
-                else:
-                    md.append("```")
-                    md.append(visual['ascii_box'])
-                    md.append("```")
-                md.append("") # Blank line after code block
+                sec_label = visual['title'] or f"Section {sec_idx}"
+                emit_visual(
+                    f"sec_{sec_idx}_chart",
+                    f"{sec_label} Diagram",
+                    visual['ascii_box'],
+                    visual.get('chart_type', 'ascii'),
+                )
 
-            # 3d. Sentences with granular icon mapping
             if visual.get('sentences'):
-                for sent in visual['sentences']:
+                for sent_idx, sent in enumerate(visual['sentences'], start=1):
                     sent_text = sent.get('text', '').strip()
-                    
+
                     icon = sent.get('icon')
                     rel_src = process_icon(icon)
-                    
+
                     if rel_src:
                         md.append(f'<img src="{rel_src}" alt="{icon["keyword"]}" width="24"> {sent_text} <!-- ![{icon["keyword"]}]({rel_src}) -->')
                     elif icon and icon.get('type') == 'unicode' and icon.get('char'):
@@ -1241,23 +1566,35 @@ async def export_markdown(background_tasks: BackgroundTasks, text: str = Form(..
                         md.append(f"[{icon['keyword']}] {sent_text}")
                     elif sent_text:
                         md.append(sent_text)
-                    
+
                     if sent.get('ascii'):
-                        md.append("\n```\n" + sent['ascii'] + "\n```\n")
-                    
-                    md.append("") # Ensure paragraphs are separated by a blank line
+                        emit_visual(
+                            f"sec_{sec_idx}_sent_{sent_idx}_chart",
+                            f"Section {sec_idx} Sentence {sent_idx} Visual",
+                            sent['ascii'],
+                            sent.get('chart_type', 'ascii'),
+                        )
+
+                    md.append("")
             elif visual['content']:
                 md.append(visual['content'])
 
-            # 3e. ascii_callout AFTER sentences
             if visual.get('ascii_callout'):
-                md.append("```\n" + visual['ascii_callout'] + "\n```")
+                emit_visual(
+                    f"sec_{sec_idx}_callout",
+                    f"Section {sec_idx} Callout",
+                    visual['ascii_callout'],
+                    "ascii",
+                )
 
-            # 3f. ascii_flow AFTER callout (flow diagrams from bullets)
             if visual.get('ascii_flow'):
-                md.append("```\n" + visual['ascii_flow'] + "\n```")
+                emit_visual(
+                    f"sec_{sec_idx}_flow",
+                    f"Section {sec_idx} Flow",
+                    visual['ascii_flow'],
+                    "ascii",
+                )
 
-            # 3g. Bullets
             if visual['bullets']:
                 for i, bullet in enumerate(visual['bullets']):
                     icon_pref = ""
@@ -1270,49 +1607,40 @@ async def export_markdown(background_tasks: BackgroundTasks, text: str = Form(..
                                 icon_pref += f"[{icon['keyword']}] "
                     md.append(f"- {icon_pref}{bullet}")
 
-            md.append("") # Spacer
+            md.append("")
 
         md.append("\n---\n*Generated by TextPrism — Visual Lexicon for Semantic Text Annotation*")
-        
-        # Generate dynamic filename from title
-        raw_title = visual_data['title'] or "Visual_Explanation"
-        words = [w for w in re.split(r'\W+', raw_title) if w]
-        base_name = "_".join(words[:3]) if words else "TextPrism_Export"
-        md_filename = f"{base_name}.md"
-        
-        # Write markdown file
-        md_file_path = Path(temp_dir) / md_filename
-        with open(md_file_path, "w") as f:
+
+        # Write markdown file inside <BaseName>/<BaseName>.md
+        md_file_path = bundle_root / md_filename
+        with open(md_file_path, "w", encoding="utf-8") as f:
             f.write("\n".join(md))
-            
-        # Create ZIP
+
+        # Create ZIP preserving the top-level <BaseName>/ folder
         zip_buffer = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
         zip_path = zip_buffer.name
         zip_buffer.close()
-        
+
         with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-            # Add markdown
-            zf.write(md_file_path, md_filename)
-            # Add assets
-            for root, dirs, files in os.walk(assets_dir):
-                for file in files:
+            zf.write(md_file_path, f"{base_name}/{md_filename}")
+            for root, _dirs, files in os.walk(assets_dir):
+                for file in sorted(files):
                     file_path = os.path.join(root, file)
-                    zf.write(file_path, os.path.join("assets", file))
-        
-        # Helper to delete file
+                    zf.write(file_path, f"{base_name}/assets/{file}")
+
         def cleanup_zip(path):
             if os.path.exists(path):
                 os.remove(path)
             if os.path.exists(temp_dir):
                 shutil.rmtree(temp_dir)
-        
+
         background_tasks.add_task(cleanup_zip, zip_path)
 
         return FileResponse(
             zip_path,
             media_type="application/zip",
-            filename="text_prism_export.zip",
-            background=None # We'll clean up later
+            filename=f"{base_name}.zip",
+            background=None
         )
 
     except Exception as e:
@@ -1340,6 +1668,33 @@ def parse_text_into_sections(text):
             if current_section['title'] or current_section['content'] or current_section['bullets']:
                 sections.append(current_section)
                 current_section = {'title': '', 'content': '', 'bullets': [], 'type': 'text'}
+            continue
+
+        # Legacy TextPrism hybrid keywords (TITLE: / SECTION: / EXPLANATION:)
+        upper = stripped.upper()
+        if upper.startswith("TITLE:"):
+            if current_section['title'] or current_section['content'] or current_section['bullets']:
+                sections.append(current_section)
+            current_section = {
+                'title': stripped[6:].strip(),
+                'content': '',
+                'bullets': [],
+                'type': 'h1',
+            }
+            continue
+        if upper.startswith("SECTION:"):
+            if current_section['title'] or current_section['content'] or current_section['bullets']:
+                sections.append(current_section)
+            current_section = {
+                'title': stripped[8:].strip(),
+                'content': '',
+                'bullets': [],
+                'type': 'h2',
+            }
+            continue
+        if upper.startswith("EXPLANATION:"):
+            # Document-overview line: keep as content of the current (title) section
+            current_section['content'] = stripped[12:].strip()
             continue
 
         # Check if it's a header (starts with #, is ALL CAPS, or is short + followed by content)
@@ -1605,7 +1960,7 @@ async def export_pdf(request: Request):
         from playwright.async_api import async_playwright
 
         async with async_playwright() as pw:
-            browser = await pw.chromium.launch(headless=True)
+            browser = await launch_chromium(pw)
             page = await browser.new_page()
 
             # DEBUG LISTENERS

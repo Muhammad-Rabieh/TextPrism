@@ -75,19 +75,30 @@ def run_gui_tests() -> None:
             assert not broken_home, f"Broken images on homepage: {broken_home}"
             print("PASS [1/5] Homepage loaded with 0 broken images")
 
-            # 2. Test Language, Style, and Chart Format selectors
+            # 2. Test Language, Style, and Chart Format selectors (Auto active by default)
+            assert "active" in (
+                page.locator('#chart-format-selector .format-option[data-value="auto"]').get_attribute("class") or ""
+            ), "Auto chart format should be active by default"
+            assert "active" in (
+                page.locator('#style-selector .format-option[data-value="auto"]').get_attribute("class") or ""
+            ), "Auto style should be active by default"
+
             page.locator('#language-selector .format-option[data-value="arabic"]').click()
             assert "active" in page.locator('#language-selector .format-option[data-value="arabic"]').get_attribute("class")
             page.locator('#language-selector .format-option[data-value="english"]').click()
 
             page.locator('#chart-format-selector .format-option[data-value="mermaid"]').click()
             assert "active" in page.locator('#chart-format-selector .format-option[data-value="mermaid"]').get_attribute("class")
+            page.locator('#chart-format-selector .format-option[data-value="auto"]').click()
+            assert "active" in page.locator('#chart-format-selector .format-option[data-value="auto"]').get_attribute("class")
 
             page.locator('#style-selector .format-option[data-value="narrative"]').click()
             assert "active" in page.locator('#style-selector .format-option[data-value="narrative"]').get_attribute("class")
-            print("PASS [2/5] Language, Style, and Chart Format selectors work")
+            page.locator('#style-selector .format-option[data-value="auto"]').click()
+            assert "active" in page.locator('#style-selector .format-option[data-value="auto"]').get_attribute("class")
+            print("PASS [2/5] Language, Style, and Chart Format selectors work (Auto defaults verified)")
 
-            # 3. Test "Add Graphics Only (Keep Text)" -> opens Magic Prompt modal with non-destructive prompt -> renders via /render-magic
+            # 3. Test "Add Graphics Only (Keep Text)" -> opens Magic Prompt modal with non-destructive Auto prompt -> renders via /render-magic
             sample_text = (
                 "The human heart pumps oxygenated blood through four chambers. "
                 "Photosynthesis converts sunlight and water into glucose in plant leaves."
@@ -98,10 +109,13 @@ def run_gui_tests() -> None:
             page.locator("#magic-prompt-modal").wait_for(state="visible", timeout=10000)
             go_prompt = page.locator("#magic-prompt-text").inner_text()
             assert "ZERO TEXT MODIFICATION" in go_prompt, "Graphics-only prompt missing non-destructive rule"
+            assert "MANDATORY SECTION VISUAL" in go_prompt, "Graphics-only prompt missing Auto smart chart rules"
             assert "PREFERRED VISUAL KEYWORDS" in go_prompt, "Graphics-only prompt missing L1 lexicon keywords"
             assert sample_text in go_prompt, "Graphics-only prompt missing original text"
 
-            # Simulate LLM returning verbatim sentences with suggested icons + Mermaid chart
+            # Simulate LLM returning verbatim sentences with mixed section Mermaid + sentence SVG.
+            # The reply includes chat-UI copy artifacts ("Code snippet") to prove the parser
+            # never misclassifies a chart because of pasted wrapper noise.
             llm_graphics_only_reply = """```json
 {
   "title": "Heart and Photosynthesis",
@@ -116,11 +130,21 @@ def run_gui_tests() -> None:
   ]
 }
 ```
+AUTO STYLE MIX: 1=visual
 === CHART SECTION 1 ===
+Code snippet
 ```mermaid
 flowchart LR
   Heart[Heart] --> Blood[Oxygenated Blood]
   Sun[Sunlight] --> Leaf[Plant Leaves] --> Glucose[Glucose]
+```
+=== CHART SECTION 1.2 ===
+Code snippet
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 50" width="240" height="50">
+  <rect x="4" y="4" width="232" height="42" rx="8" fill="#f0fdf4" stroke="#16a34a"/>
+  <text x="120" y="30" text-anchor="middle" font-size="13" fill="#166534">Sunlight + H2O -> Glucose</text>
+</svg>
 ```"""
             page.locator("#ai-response-input").fill(llm_graphics_only_reply)
             page.locator("#process-ai-btn").click()
@@ -134,6 +158,96 @@ flowchart LR
             # Check hero icon / sentence icons / interactive controls
             assert page.locator("#output-content .icon-hero-wrap, #output-content .sentence-icon").count() >= 1, (
                 "Expected hero or sentence icons in Add Graphics Only output"
+            )
+            # Always-PNG: section chart is a content-sized 2x PNG data-URI image
+            page.wait_for_function(
+                "() => { const i = document.querySelector('#output-content .mermaid-container img.mermaid.chart-img');"
+                " return i && i.complete && i.naturalWidth > 0 && i.naturalHeight > 0; }",
+                timeout=20000,
+            )
+            # Sentence-level mixed charts are PNG images too
+            assert page.locator("#output-content img.sentence-chart").count() >= 1, (
+                "Expected sentence-level PNG chart in Add Graphics Only output"
+            )
+            assert "Code snippet" not in page.locator("#output-content").inner_text(), (
+                "Chat-UI noise lines leaked into rendered output"
+            )
+            # ── Chart zoom: ratio label, flexible reflow, in/out/below-100%/reset ──
+            first_chart = page.locator("#output-content .mermaid-container").first
+
+            def chart_state():
+                return page.evaluate("""() => {
+                    const c = document.querySelector('#output-content .mermaid-container');
+                    if (!c) return null;
+                    const stage = c.querySelector('.mermaid-stage');
+                    const label = c.querySelector('.mermaid-zoom-label');
+                    const node = c.querySelector('.mermaid');
+                    const holder = c.closest('.section-block') || c.parentElement;
+                    return {
+                        transform: node ? (node.style.transform || '') : '',
+                        stageHeight: stage ? (stage.style.height || '') : '',
+                        label: label ? label.textContent.trim() : '',
+                        holderHeight: holder ? holder.getBoundingClientRect().height : 0,
+                    };
+                }""")
+
+            def wait_label(text, timeout=4000):
+                page.wait_for_function(
+                    "(t) => { const l = document.querySelector('#output-content .mermaid-container .mermaid-zoom-label');"
+                    " return l && l.textContent.trim() === t; }",
+                    arg=text, timeout=timeout,
+                )
+                page.wait_for_timeout(400)  # let the 250ms height transition settle
+
+            st0 = chart_state()
+            assert st0 and st0["label"] == "100%", f"Zoom label should start at 100%: {st0}"
+            assert not st0["transform"], f"No transform expected at 100%: {st0}"
+            base_h = st0["holderHeight"]
+
+            # Zoom in x1 → 120%, section grows (flexible reflow)
+            first_chart.locator('.mermaid-controls button[data-zoom="in"]').click()
+            wait_label("120%")
+            st = chart_state()
+            assert "scale(1.2)" in st["transform"], f"Expected scale(1.2): {st}"
+            h120 = st["holderHeight"]
+            assert h120 > base_h + 10, f"Zoom-in should push surrounding sections down: {h120} !> {base_h}"
+
+            # Zoom in x2 → 140%, keeps growing (buttons stay clickable above scaled chart)
+            first_chart.locator('.mermaid-controls button[data-zoom="in"]').click()
+            wait_label("140%")
+            st = chart_state()
+            assert "scale(1.4)" in st["transform"], f"Expected scale(1.4): {st}"
+            h140 = st["holderHeight"]
+            assert h140 > h120 + 10, f"Second zoom-in should grow further: {h140} !> {h120}"
+
+            # Zoom out → 120%, section shrinks
+            first_chart.locator('.mermaid-controls button[data-zoom="out"]').click()
+            wait_label("120%")
+            st = chart_state()
+            h120b = st["holderHeight"]
+            assert h120b < h140 - 10, f"Zoom-out should reclaim space: {h120b} !< {h140}"
+
+            # Zoom out below 100% → 80%, section shrinks below base
+            first_chart.locator('.mermaid-controls button[data-zoom="out"]').click()
+            wait_label("100%")
+            first_chart.locator('.mermaid-controls button[data-zoom="out"]').click()
+            wait_label("80%")
+            page.wait_for_timeout(350)  # height transition settle
+            st = chart_state()
+            assert "scale(0.8)" in st["transform"], f"Expected scale(0.8): {st}"
+            assert st["holderHeight"] < base_h - 5, (
+                f"Zoom below 100% should shrink the section: {st['holderHeight']} !< {base_h}"
+            )
+
+            # Reset → 100%, transform cleared, layout returns to base
+            first_chart.locator('.mermaid-controls button[data-zoom="reset"]').click()
+            wait_label("100%")
+            page.wait_for_timeout(350)
+            st = chart_state()
+            assert not st["transform"], f"Reset should clear transform: {st}"
+            assert not st["stageHeight"], f"Reset should clear explicit stage height: {st}"
+            assert abs(st["holderHeight"] - base_h) < 8, (
+                f"Reset should restore original section height: {st['holderHeight']} vs {base_h}"
             )
             assert not page.locator("#download-html-btn").is_disabled(), "Download HTML should be enabled"
             assert not page.locator("#download-md-btn").is_disabled(), "Download MD should be enabled"

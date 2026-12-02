@@ -18,15 +18,89 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             if (typeof mermaid !== 'undefined') {
-                mermaid.initialize({ startOnLoad: true });
+                mermaid.initialize({
+                    startOnLoad: false,
+                    suppressErrorRendering: true,
+                });
+                window.tpRenderMermaidIn(document);
             }
-            // Dynamic refresh listener
+            // Dynamic refresh listener (dispatched after new HTML is injected)
             document.addEventListener('mermaid-refresh', () => {
-                if (typeof mermaid !== 'undefined') {
-                    mermaid.run();
-                }
+                window.tpRenderMermaidIn(document);
             });
         });
+
+        // Guaranteed Mermaid rendering with per-diagram graceful fallback:
+        // a diagram that fails to parse degrades to a clean code block — never broken output.
+        window.tpRenderMermaidIn = async function (root) {
+            if (typeof mermaid === 'undefined') return;
+            const nodes = Array.from((root || document).querySelectorAll('.mermaid:not([data-processed]):not(img)'));
+            if (!nodes.length) return;
+            for (const node of nodes) {
+                node.setAttribute('data-processed', 'true');
+                const source = node.textContent;
+                const stage = node.closest('.mermaid-stage') || node.parentElement;
+                try {
+                    await mermaid.parse(source);
+                    const result = await mermaid.render('tp-mmd-' + Math.random().toString(36).slice(2), source);
+                    const svgStr = typeof result === 'string' ? result : (result && result.svg) || '';
+                    if (!svgStr) throw new Error('empty mermaid render');
+                    node.innerHTML = svgStr;
+                } catch (err) {
+                    // Graceful degradation: show the diagram source as a clean, styled code block
+                    const pre = document.createElement('pre');
+                    pre.className = 'ascii-box';
+                    pre.textContent = source;
+                    if (stage && stage.parentElement) {
+                        stage.parentElement.replaceChild(pre, stage);
+                    } else {
+                        node.textContent = source;
+                    }
+                }
+            }
+        };
+
+        // ── Chart zoom (event delegation — works for injected output-panel content too) ──
+        // Layout-aware: scales the chart AND animates the stage box so surrounding
+        // sections slide to make/reclaim space, with a live zoom-ratio badge.
+        window.tpApplyChartZoom = function (container, scale) {
+            const stage = container && container.querySelector('.mermaid-stage');
+            const node = container && container.querySelector('.mermaid');
+            if (!container || !stage || !node) return;
+            scale = Math.min(3, Math.max(0.4, Math.round(scale * 10) / 10));
+            container.dataset.zoomScale = String(scale);
+            const label = container.querySelector('.mermaid-zoom-label');
+            if (label) label.textContent = Math.round(scale * 100) + '%';
+            const natH = node.offsetHeight;  // transform-independent natural height
+            if (Math.abs(scale - 1) < 0.001) {
+                node.style.transform = '';
+                stage.style.height = '';
+            } else {
+                node.style.transformOrigin = 'top center';
+                node.style.transform = 'scale(' + scale + ')';
+                if (natH > 0) stage.style.height = Math.round(natH * scale) + 'px';
+            }
+        };
+        document.addEventListener('click', (evt) => {
+            const btn = evt.target.closest('.mermaid-controls button[data-zoom]');
+            if (!btn) return;
+            const container = btn.closest('.mermaid-container');
+            if (!container) return;
+            const current = parseFloat(container.dataset.zoomScale || '1');
+            const action = btn.getAttribute('data-zoom');
+            if (action === 'in') window.tpApplyChartZoom(container, current + 0.2);
+            else if (action === 'out') window.tpApplyChartZoom(container, current - 0.2);
+            else window.tpApplyChartZoom(container, 1);
+        });
+        // Ctrl / Cmd + mouse-wheel zoom over any chart container
+        document.addEventListener('wheel', (evt) => {
+            if (!evt.ctrlKey && !evt.metaKey) return;
+            const container = evt.target.closest('.mermaid-container');
+            if (!container) return;
+            evt.preventDefault();
+            const current = parseFloat(container.dataset.zoomScale || '1');
+            window.tpApplyChartZoom(container, current + (evt.deltaY < 0 ? 0.1 : -0.1));
+        }, { passive: false });
     </script>
 </head>
 
@@ -85,8 +159,13 @@
                             <div class="chart-format-selector scrollable-selector" id="style-selector"
                                 style="margin-right: 8px; flex: 1; min-width: 200px;">
                                 <div class="format-indicator" id="style-indicator"></div>
-                                <div class="format-option active" data-value="visual"
-                                    title="Visual / Illustrative Text (Default)">
+                                <div class="format-option active" data-value="auto"
+                                    title="Auto — AI chooses the most suitable narrative style per section (Default)">
+                                    <img src="/icons/heroicons/sparkles.svg" alt="Auto" class="format-icon">
+                                    <span>Auto</span>
+                                </div>
+                                <div class="format-option" data-value="visual"
+                                    title="Visual / Illustrative Text">
                                     <img src="/icons/heroicons/photo.svg" alt="Visual" class="format-icon">
                                     <span>Visual</span>
                                 </div>
@@ -148,7 +227,11 @@
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                             <div class="chart-format-selector" id="chart-format-selector">
                                 <div class="format-indicator" id="format-indicator"></div>
-                                <div class="format-option active" data-value="ascii" title="ASCII Art (Default)">
+                                <div class="format-option active" data-value="auto" title="Auto — AI chooses the best chart type (Mermaid, SVG, or ASCII) per section &amp; sentence (Default)">
+                                    <img src="/icons/heroicons/sparkles.svg" alt="Auto" class="format-icon">
+                                    <span>Auto</span>
+                                </div>
+                                <div class="format-option" data-value="ascii" title="ASCII Art">
                                     <img src="/icons/heroicons/command-line.svg" alt="ASCII" class="format-icon">
                                     <span>ASCII</span>
                                 </div>

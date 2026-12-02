@@ -153,9 +153,9 @@ document.addEventListener('DOMContentLoaded', () => {
         triggerBtn.disabled = true;
         try {
             const chartFormatActive = document.querySelector('#chart-format-selector .format-option.active');
-            const chartFormat = chartFormatActive ? chartFormatActive.dataset.value : 'ascii';
+            const chartFormat = chartFormatActive ? chartFormatActive.dataset.value : 'auto';
             const styleActive = document.querySelector('#style-selector .format-option.active');
-            const style = styleActive ? styleActive.dataset.value : 'visual';
+            const style = styleActive ? styleActive.dataset.value : 'auto';
             const langActive = document.querySelector('#language-selector .format-option.active');
             const language = langActive ? langActive.dataset.value : 'english';
 
@@ -468,7 +468,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Suffix with active chart type — SCOPED to chart format selector
         const chartFormatActive = document.querySelector('#chart-format-selector .format-option.active');
-        const chartFormat = chartFormatActive ? chartFormatActive.dataset.value.toUpperCase() : 'ASCII';
+        const chartFormat = chartFormatActive ? chartFormatActive.dataset.value.toUpperCase() : 'AUTO';
 
         return `${baseName}_${chartFormat}.${extension}`;
     }

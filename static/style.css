@@ -316,8 +316,8 @@ h3 {
 }
 
 #chart-format-selector .format-option {
-    min-width: 100px;
-    /* Keep standard width for the main charts */
+    min-width: 82px;
+    /* Keep compact width so 4 pills (Auto/ASCII/Mermaid/SVG) fit cleanly */
 }
 
 .format-option:hover {
@@ -329,6 +329,10 @@ h3 {
 }
 
 /* Color coding for active states */
+.format-option.active[data-value="auto"] {
+    color: #2563eb;
+}
+
 .format-option.active[data-value="ascii"] {
     color: var(--accent-secondary);
 }
@@ -362,6 +366,10 @@ h3 {
 }
 
 /* Colorize icons when active */
+.format-option.active[data-value="auto"] .format-icon {
+    filter: none;
+}
+
 .format-option.active[data-value="ascii"] .format-icon {
     filter: none;
 }
@@ -394,6 +402,10 @@ h3 {
     }
 
     /* Specific dark mode active icon filters to make them pop */
+    .format-option.active[data-value="auto"] .format-icon {
+        filter: invert(48%) sepia(85%) saturate(1800%) hue-rotate(195deg) brightness(102%) contrast(101%);
+    }
+
     .format-option.active[data-value="ascii"] .format-icon {
         filter: invert(34%) sepia(85%) saturate(1465%) hue-rotate(143deg) brightness(96%) contrast(101%);
     }

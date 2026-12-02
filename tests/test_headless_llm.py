@@ -118,10 +118,18 @@ def test_headless_http_overlay_and_magic_endpoints():
     assert resp_md.status_code == 200
     assert sample in resp_md.text
 
-    # 3. Graphics-only prompt + Unified prompt + Render
+    # 3. Graphics-only prompt + Unified prompt (default auto & explicit mermaid) + Render
+    gp_auto = client.post("/magic-prompt/graphics-only", json={"text": sample})
+    assert gp_auto.status_code == 200
+    assert "MANDATORY SECTION VISUAL" in gp_auto.json()["prompt"]
+
     gp = client.post("/magic-prompt/graphics-only", json={"text": sample, "chart_format": "mermaid"})
     assert gp.status_code == 200
     assert "prompt" in gp.json()
+
+    up_auto = client.post("/magic-prompt/unified", json={"text": sample})
+    assert up_auto.status_code == 200
+    assert "SENTENCE-LEVEL MIXED VISUALS" in up_auto.json()["prompt"]
 
     up = client.post("/magic-prompt/unified", json={"text": sample, "chart_format": "mermaid"})
     assert up.status_code == 200

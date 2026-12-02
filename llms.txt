@@ -1,8 +1,16 @@
 # TextPrism
 
-> Turn any plain text into a rich, illustrated, interactive visual explanation — via Python SDK, CLI, or FastAPI REST API — while preserving the original text byte-for-byte.
+> Model-agnostic visual explanation engine and non-destructive graphics overlay toolkit — accessible via MCP server, universal LLM tool schemas, Python SDK, CLI, or FastAPI HTTP API — while preserving original text byte-for-byte.
 
-TextPrism maps concepts and sentences to a 77,944-asset Visual Lexicon (clipart SVGs, Unicode emoji, Heroicons), generates SHAPE_IT ASCII art and Mermaid diagrams, selects topic-adaptive color themes, and renders interactive HTML (lightbox, scroll animations, collapsible sections, Mermaid zoom) or Markdown/JSON overlays.
+TextPrism maps concepts and sentences to a 77,944-asset Visual Lexicon (clipart SVGs, OpenMoji, Heroicons, with automatic Unicode fallback when `data/` is absent), generates SHAPE_IT ASCII art, renders mixed Mermaid.js / sanitized SVG / ASCII diagrams per section and per sentence, selects topic-adaptive color themes, and exports interactive HTML, Print-Ready PDF, or self-contained Markdown folder ZIPs with static 2x PNG chart images.
+
+## Agent & LLM Integration Standards
+
+- **Canonical agent guide**: [AGENTS.md](AGENTS.md) (referenced by `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`)
+- **Open Agent Skill (`agentskills.io`)**: [.agents/skills/textprism/SKILL.md](.agents/skills/textprism/SKILL.md)
+- **Full single-file reference (`llmstxt.org`)**: [llms-full.txt](llms-full.txt)
+- **Zero-dependency MCP stdio server**: `python -m textprism.mcp_server` / `textprism mcp` / `textprism-mcp`
+- **Universal tool schemas**: `textprism.get_tool_schemas("openai" | "anthropic" | "mcp" | "jsonschema")` and `textprism.call_tool(name, arguments)`
 
 ## Quickstart (Python SDK — Zero Server Required)
 
@@ -17,23 +25,26 @@ md = result.to_markdown()
 data = result.to_json()
 ```
 
-Install: `pip install git+https://github.com/Muhammad-Rabieh/TextPrism.git` (only dependency: `pyfiglet`; falls back to Unicode emoji automatically when `data/` is absent).
+Install: `pip install git+https://github.com/Muhammad-Rabieh/TextPrism.git` (only runtime dependency: `pyfiglet`; falls back to Unicode emoji automatically when `data/` is absent).
 
-## HTTP API (FastAPI — Headless)
+## HTTP API (FastAPI — Optional Headless Server)
 
+- `GET /llms.txt` & `GET /llms-full.txt` — Machine-readable discovery files.
+- `GET /agent/tools?format=jsonschema|openai|anthropic|mcp` — Universal tool schemas.
+- `POST /agent/call` — Execute any TextPrism tool (`{"name": "...", "arguments": {...}}`).
 - `POST /overlay` — Headless JSON endpoint (`{"text", "annotations", "format": "json|html|markdown", "theme"}`) preserving original text byte-for-byte.
-- `POST /overlay-html` — Form endpoint for non-destructive HTML overlay.
-- `POST /magic-prompt/graphics-only` — Generate an LLM prompt to attach icons/diagrams without modifying the original text.
-- `POST /magic-prompt/unified` — Generate an LLM-ready prompt with 150 preferred visual keywords from the lexicon.
-- `POST /render-magic` — Render LLM hybrid output (`TITLE:`, `SECTION:`, `[CHART: mermaid]`, `[SHAPE_IT: ...]`) into interactive HTML.
-- `POST /explain` — Convert plain text directly into an illustrated HTML explanation.
-- `POST /shape-it` — Generate ASCII art (`box`, `titled_box`, `banner`, `callout`, `flowchart`, `vertical_flow`, `hierarchy`, `arrow`).
-- `GET /lookup/{word}` — Look up visual icon asset for a keyword.
-- `GET /lexicon` — Return Visual Lexicon vocabulary counts.
+- `POST /magic-prompt/graphics-only` — Prompt to attach icons & mixed charts without modifying original text (defaults to `chart_format="auto"`).
+- `POST /magic-prompt/unified` — Prompt with 150 preferred lexicon keywords to explain & illustrate text (defaults to `chart_format="auto"`).
+- `POST /render-magic` — Render hybrid JSON + `=== CHART SECTION X ===` / `=== CHART SECTION X.Y ===` output (mixed Mermaid/SVG/ASCII) into interactive HTML.
+- `POST /export-md` — Export folder-structured ZIP (`<Title>/<Title>.md` + `<Title>/assets/`) with all charts, title banner, and dividers rendered to static PNGs.
+- `POST /export-pdf` — Render HTML to print-ready A4 PDF via headless Chromium.
+- `POST /explain`, `POST /shape-it`, `GET /lookup/{word}`, `GET /lexicon` — Direct rendering, ASCII art, and lexicon endpoints.
 
 ## Documentation
 
-- [LLM Quickstart Guide](LLM_GUIDE.md): Complete SDK & annotation contract for LLMs and agents.
+- [LLM Quickstart Guide](LLM_GUIDE.md): Complete MCP, tool-use, SDK, CLI & HTTP guide for any LLM.
+- [Agent Instructions](AGENTS.md): Canonical coding-agent rules, invariants & test commands.
+- [Agent Skill](.agents/skills/textprism/SKILL.md): Open Agent Skills specification for TextPrism.
 - [README](README.md): Overview, visual demo, themes, and CLI usage.
 - [Code Map](docs/CODE_MAP.md): File-by-file architecture reference.
 - [Visual Richness Plan](docs/VISUAL_RICHNESS_PLAN.md): 7-layer visual enhancement pipeline.

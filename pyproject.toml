@@ -63,6 +63,7 @@ dev = [
 
 [project.scripts]
 textprism = "textprism.cli:main"
+textprism-mcp = "textprism.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["textprism*"]

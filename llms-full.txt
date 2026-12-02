@@ -1,0 +1,191 @@
+# TextPrism — Full Machine-Readable Reference (`llms-full.txt`)
+
+> Self-contained specification for any LLM, AI coding agent, MCP client, or autonomous workflow integrating or modifying TextPrism.
+
+## 1. Overview & Non-Destructive Guarantee
+
+TextPrism converts plain text or LLM-generated hybrid explanations into illustrated, interactive HTML, self-contained Markdown folder bundles (with static 2x PNG chart images), print-ready PDFs, or structured JSON annotation maps.
+
+Core invariant:
+- `OverlayResult.original_text == original_input` (guaranteed byte-identical in SDK, CLI, MCP, and `POST /overlay`).
+- `textprism/` is a lightweight pip-installable package with only `pyfiglet` as a runtime dependency — zero FastAPI, Playwright, or third-party MCP package dependencies. When the optional `data/` Visual Lexicon (77,944 keywords) is absent, TextPrism automatically degrades to built-in Unicode symbols.
+
+---
+
+## 2. Model Context Protocol (MCP) Server
+
+Run with zero extra dependencies:
+```bash
+python3 -m textprism.mcp_server
+# or installed entry points:
+textprism mcp
+textprism-mcp
+```
+
+MCP client configuration (works with Claude Desktop/Code, Cursor, Windsurf, VS Code Copilot, Zed, OpenAI Agents SDK, Gemini CLI, Cline, OpenCode, etc.):
+```json
+{
+  "mcpServers": {
+    "textprism": {
+      "command": "python3",
+      "args": ["-m", "textprism.mcp_server"]
+    }
+  }
+}
+```
+
+Supported JSON-RPC 2.0 methods over stdio:
+- `initialize` (negotiates protocol versions `2025-03-26` / `2024-11-05`)
+- `notifications/initialized`
+- `ping`
+- `tools/list`
+- `tools/call`
+- `resources/list` & `resources/read` (`textprism://stats`, `textprism://llms.txt`)
+
+Exposed MCP tools:
+1. `textprism_overlay`:
+   - Required: `text` (string)
+   - Optional: `annotations` (array of `{paragraph, keywords?, mermaid?, svg?, ascii_box?, note?}`), `format` (`"json" | "html" | "markdown"`, default `"json"`), `theme` (`"magazine" | "dark" | "dashboard" | "minimal"`, default `"magazine"`), `include_ascii` (bool), `embed_icons` (bool), `prefer_unicode` (bool)
+2. `textprism_lookup`:
+   - Required: `word` (string)
+   - Optional: `embed` (bool), `prefer_unicode` (bool)
+3. `textprism_shape`:
+   - Required: `content` (string)
+   - Optional: `kind` (`box | titled_box | banner | callout | separator | flowchart | vertical_flow | hierarchy | arrow`), `style` (`single | double | rounded | heavy | ascii`), `title` (string)
+4. `textprism_stats`: no parameters; returns lexicon availability and vocabulary counts.
+
+---
+
+## 3. Universal Function-Calling Schemas (OpenAI / Anthropic / Gemini / LangChain)
+
+```python
+import textprism
+
+openai_tools = textprism.get_tool_schemas("openai")
+anthropic_tools = textprism.get_tool_schemas("anthropic")
+mcp_tools = textprism.get_tool_schemas("mcp")
+jsonschema_tools = textprism.get_tool_schemas("jsonschema")
+
+# Execute any tool call returned by any LLM:
+result = textprism.call_tool(
+    "textprism_overlay",
+    {
+        "text": "Authentication verifies identity.\n\nAuthorization checks permissions.",
+        "annotations": [
+            {"paragraph": 0, "keywords": ["lock", "shield"], "mermaid": "flowchart LR\n  User-->Token-->Verify"}
+        ],
+        "format": "html",
+        "theme": "magazine",
+    },
+)
+```
+
+---
+
+## 4. Python SDK Direct Usage
+
+```python
+import textprism
+
+res = textprism.overlay(
+    text,
+    annotations=[
+        {
+            "paragraph": 0,
+            "keywords": ["heart", "blood"],
+            "mermaid": "flowchart LR\n  Atrium-->Ventricle-->Body",
+            "svg": "<svg viewBox='0 0 200 60'>...</svg>",
+            "ascii_box": textprism.shape("A -> B -> C", kind="flowchart"),
+            "note": "Closed circulatory loop",
+        }
+    ],
+)
+assert res.original_text == text
+html_doc = res.to_html(theme="magazine")  # magazine | dark | dashboard | minimal
+md_doc = res.to_markdown()
+json_str = res.to_json()
+```
+
+---
+
+## 5. CLI Usage
+
+```bash
+python -m textprism.cli overlay input.txt -f html --theme magazine -o out.html
+python -m textprism.cli overlay - -f json --annotations annotations.json < input.txt
+python -m textprism.cli lookup rocket
+python -m textprism.cli shape "Input -> Process -> Output" --kind flowchart
+python -m textprism.cli tools --format openai
+python -m textprism.cli mcp
+python -m textprism.cli stats
+```
+
+---
+
+## 6. Headless FastAPI Server (`python -m src.app`)
+
+| Method & Path | Purpose | Request / Key Options |
+|---|---|---|
+| `GET /llms.txt` | Concise `llmstxt.org` summary | — |
+| `GET /llms-full.txt` | Full `llmstxt.org` reference | — |
+| `GET /agent/tools` | Universal tool schemas | Query: `format=jsonschema\|openai\|anthropic\|mcp` |
+| `POST /agent/call` | Execute a tool over HTTP | JSON: `{"name": "...", "arguments": {...}}` |
+| `POST /overlay` | Non-destructive overlay | JSON: `{"text", "annotations"?, "format": "json\|html\|markdown", "theme", "include_ascii"?, "embed_icons"?}` |
+| `POST /magic-prompt/unified` | Generate explain + visual prompt | JSON: `{"text", "chart_format": "auto\|ascii\|mermaid\|svg", "style": "auto\|visual\|typography\|layout\|frame\|scene\|symbolic\|emotive\|semantic\|narrative\|qa\|dynamic\|hybrid\|multimodal", "language": "english\|arabic"}` |
+| `POST /magic-prompt/graphics-only` | Generate verbatim-text visual prompt | JSON: `{"text", "chart_format": "auto\|ascii\|mermaid\|svg", "language": "english\|arabic"}` |
+| `POST /render-magic` | Render hybrid LLM output to HTML | Form: `data=<hybrid text>`, `language=english\|arabic` |
+| `POST /export-md` | Export folder ZIP (`<Title>/<Title>.md` + `<Title>/assets/*.png`) | Form: `text=<hybrid text>` |
+| `POST /export-pdf` | Print-ready A4 PDF via headless Chromium | JSON: `{"html": "..."}` |
+| `POST /explain` | Direct heuristic visual explanation | Form: `text`, `ai_tier`, `language` |
+| `POST /shape-it` | Generate SHAPE_IT ASCII art | Form: `content`, `shape`, `style`, `font` |
+| `GET /lookup/{word}` | Look up icon for a keyword | Query: `prefer=emoji` |
+| `GET /lexicon` | Vocabulary statistics | — |
+
+### Hybrid Format Contract (for `/render-magic` & `/export-md`)
+
+A single JSON object followed by fenced visual blocks separated by `=== CHART SECTION X ===` (per section, 1-based) and optional `=== CHART SECTION X.Y ===` (per sentence, 1-based). Each block is auto-detected independently as Mermaid (` ```mermaid `), sanitized SVG (` ```svg `), or ASCII (` ```text `):
+
+```text
+```json
+{
+  "title": "[rocket] Document Title",
+  "explanation": "[vision] Overview sentence.",
+  "explanation_keywords": ["rocket", "server"],
+  "sections": [
+    {
+      "title": "[server] Idea Title",
+      "content": "[rocket] Sentence one. [shield] Sentence two.",
+      "bullets": ["Supporting detail"]
+    }
+  ]
+}
+```
+
+=== CHART SECTION 1 ===
+```mermaid
+flowchart LR
+  Input --> Process --> Output
+```
+
+=== CHART SECTION 1.2 ===
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 56" width="220" height="56">
+  <rect x="4" y="4" width="212" height="48" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="110" y="34" text-anchor="middle" font-size="14" fill="#1e3a8a">Verified</text>
+</svg>
+```
+```
+
+---
+
+## 7. Repository Map & Verification
+
+- `textprism/`: Standalone SDK (`core.py`, `overlay.py`, `fallback.py`, `ascii_art.py`, `tools.py`, `mcp_server.py`, `cli.py`, `renderers/`).
+- `src/`: FastAPI server & Chromium export engines (`app.py`, `chart_renderer.py`, `emoji_engine.py`, `shape_it.py`, `utils.py`).
+- `templates/` & `static/`: Web UI and rendered document templates + local `static/vendor/mermaid.min.js`.
+- `data/`: Optional 77k+ asset Visual Lexicon (never scan into LLM context).
+
+Run offline verification:
+```bash
+./venv/bin/python3 -m pytest tests/test_comprehensive_suite.py tests/test_sdk_overlay.py tests/test_headless_llm.py tests/test_agent_standards.py tests/test_docs_consistency.py tests/test_readme_portability.py -v
+```

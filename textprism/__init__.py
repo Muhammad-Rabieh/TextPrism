@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from .core import TextPrism
 from .overlay import OverlayResult, ParagraphAnnotation, ParagraphSlice
+from .tools import call_tool, get_tool_schemas
 
 __version__ = "0.5.0"
 
@@ -70,5 +71,7 @@ __all__ = [
     "overlay",
     "lookup",
     "shape",
+    "get_tool_schemas",
+    "call_tool",
     "__version__",
 ]

@@ -73,8 +73,14 @@ It beats 72 times per minute to keep the body alive.
 > [!NOTE]
 > **Works out of the box with zero API keys.** Uses the local 77k Visual Lexicon by default, and lets you copy-paste prompts to any free AI chat (ChatGPT, Claude, Gemini) manually.
 
+
+
 ```bash
 git clone https://github.com/Muhammad-Rabieh/TextPrism.git && cd TextPrism && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt && python -m src.app
+```
+
+```bash
+python3 -m venv venv && source venv/bin/activate && python -m src.app
 ```
 
 ► Open **http://localhost:8000** in your browser — done!
@@ -87,9 +93,9 @@ git clone https://github.com/Muhammad-Rabieh/TextPrism.git; cd TextPrism; python
 
 | Mode | Badge | How to Use |
 |:---|:---|:---|
-| **Add Graphics Only (Keep Text)** | ![No AI Needed](https://img.shields.io/badge/Instant-No_AI_Needed-16A34A?style=flat-square) | Paste text → click **Add Graphics Only** → icons & diagrams attached, text untouched |
-| **Explain & Map with AI** | ![AI Magic](https://img.shields.io/badge/AI_Magic-No_API_Key-7C3AED?style=flat-square) | Click **Generate Magic Prompt** → paste in ChatGPT/Claude → paste reply back → **Render** |
-| **Auto-AI (Optional)** | ![Auto AI](https://img.shields.io/badge/Optional-Gemini_%2F_Ollama-2563EB?style=flat-square) | Copy `.env.example` → `.env` and add `GEMINI_API_KEY` or `OLLAMA_HOST` |
+| **Add Graphics Only (Keep Text)** | ![Non-Destructive](https://img.shields.io/badge/Non--Destructive-Auto_Charts-16A34A?style=flat-square) | Paste text → click **Add Graphics Only** → icons & mixed diagrams attached, text untouched |
+| **Explain & Map with AI** | ![AI Magic](https://img.shields.io/badge/AI_Magic-Any_LLM-7C3AED?style=flat-square) | Click **Explain & Map with AI** → paste prompt in any LLM → paste reply back → **Render** |
+| **MCP / Agent Tools** | ![MCP Ready](https://img.shields.io/badge/MCP_%26_Tools-Any_Agent-2563EB?style=flat-square) | Run `python -m textprism.mcp_server` or `textprism.get_tool_schemas()` with any AI agent |
 
 ---
 
@@ -248,20 +254,23 @@ textprism stats
 
 ```text
 TextPrism/
-├── textprism/                 ◄ pip-installable SDK
+├── textprism/                 ◄ pip-installable SDK & MCP server
 │   ├── core.py                ◄ Text → VisualDoc pipeline
 │   ├── overlay.py             ◄ Non-destructive OverlayResult (byte-identity guarantee)
+│   ├── tools.py               ◄ Universal OpenAI / Anthropic / MCP / JSON-Schema tools
+│   ├── mcp_server.py          ◄ Zero-dependency Model Context Protocol stdio server
 │   ├── ascii_art.py           ◄ SHAPE_IT engine: 8 shape kinds
-│   ├── cli.py                 ◄ CLI: overlay, lookup, shape, stats
+│   ├── cli.py                 ◄ CLI: overlay, lookup, shape, tools, mcp, stats
 │   └── renderers/             ◄ html (4 themes), markdown, json_map
 ├── src/
-│   ├── app.py                 ◄ FastAPI server (explain, shape-it, render-magic...)
-│   ├── emoji_engine.py        ◄ 77k-asset lookup, vibrancy upgrade, inline SVG
-│   └── llm_client.py          ◄ Gemini API wrapper
+│   ├── app.py                 ◄ FastAPI server (auto charts, overlay, agent routes, export)
+│   ├── chart_renderer.py      ◄ Batched headless Chromium chart-to-PNG renderer
+│   └── emoji_engine.py        ◄ 77k-asset lookup, vibrancy upgrade, inline SVG
+├── .agents/skills/textprism/  ◄ Open Agent Skill (SKILL.md)
 ├── templates/
-│   └── explanation.html       ◄ Full visual UI (hero SVGs, animations, lightbox)
+│   └── explanation.html       ◄ Full visual UI (hero SVGs, mixed charts, lightbox)
 ├── data/                      ◄ 1.3 GB Visual Lexicon (optional — SDK works without it)
-├── tests/                     ◄ Unit, SDK, docs consistency, live HTTP tests
+├── tests/                     ◄ Unit, SDK, agent-standards, docs & live HTTP tests
 └── docs/                      ◄ CODE_MAP, PROGRESS, VISUAL_RICHNESS_PLAN, LAUNCH_GUIDE
 ```
 
@@ -283,15 +292,20 @@ TextPrism/
 
 ---
 
-## ■ LLM & Agent Integration
+## ■ LLM & Agent Integration (Model-Agnostic Standards)
 
-TextPrism is designed to be called **by** an LLM as a tool. See [`LLM_GUIDE.md`](LLM_GUIDE.md) for the full API contract, prompt templates, and annotated examples. See [`llms.txt`](llms.txt) and [`AGENTS.md`](AGENTS.md) for machine-readable agent instructions.
+TextPrism follows modern open agent standards so **any** LLM or AI coding agent can discover and use it without vendor lock-in:
+
+- **MCP Server (zero extra deps):** `python -m textprism.mcp_server` (or `textprism mcp` / `textprism-mcp`)
+- **Universal Tool Schemas:** `textprism.get_tool_schemas("openai" | "anthropic" | "mcp" | "jsonschema")` + `textprism.call_tool(...)`
+- **Agent Discovery Files:** [`AGENTS.md`](AGENTS.md) (canonical), [`CLAUDE.md`](CLAUDE.md), [`GEMINI.md`](GEMINI.md), [`.github/copilot-instructions.md`](.github/copilot-instructions.md), [`.agents/skills/textprism/SKILL.md`](.agents/skills/textprism/SKILL.md), [`llms.txt`](llms.txt), and [`llms-full.txt`](llms-full.txt)
 
 ```python
-# Minimal LLM tool pattern (textprism.overlay)
-from textprism import overlay
-result = overlay(llm_output_text)
-return result.to_html(theme="magazine")   # or "dark" | "dashboard" | "minimal"
+# Universal LLM tool pattern (works with any model or agent framework)
+import textprism
+tools = textprism.get_tool_schemas("openai")   # or "anthropic" | "mcp" | "jsonschema"
+result = textprism.overlay(llm_output_text)
+html = result.to_html(theme="magazine")        # or "dark" | "dashboard" | "minimal"
 ```
 
 ---
@@ -300,9 +314,11 @@ return result.to_html(theme="magazine")   # or "dark" | "dashboard" | "minimal"
 
 | File | Contents |
 |:---|:---|
-| [`LLM_GUIDE.md`](LLM_GUIDE.md) | API contract, prompt templates, SDK examples for LLMs |
-| [`llms.txt`](llms.txt) | Machine-readable repository summary for LLMs |
-| [`AGENTS.md`](AGENTS.md) | Instructions for AI coding agents |
+| [`AGENTS.md`](AGENTS.md) | Canonical instructions for any AI coding agent |
+| [`.agents/skills/textprism/SKILL.md`](.agents/skills/textprism/SKILL.md) | Open Agent Skill definition for automatic tool discovery |
+| [`LLM_GUIDE.md`](LLM_GUIDE.md) | MCP, tool schemas, SDK, CLI, and HTTP integration guide |
+| [`llms.txt`](llms.txt) | Concise machine-readable repository index (`llmstxt.org`) |
+| [`llms-full.txt`](llms-full.txt) | Complete single-file LLM reference (`llmstxt.org`) |
 | [`docs/CODE_MAP.md`](docs/CODE_MAP.md) | Every file, class, and function explained |
 | [`docs/PROGRESS.md`](docs/PROGRESS.md) | Phase-by-phase development history |
 | [`docs/VISUAL_RICHNESS_PLAN.md`](docs/VISUAL_RICHNESS_PLAN.md) | The 7-layer visual richness system |
