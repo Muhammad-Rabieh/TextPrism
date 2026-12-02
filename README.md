@@ -328,7 +328,7 @@ html = result.to_html(theme="magazine")        # or "dark" | "dashboard" | "mini
 
 ## ■ License
 
-**GNU General Public License v3.0** — see [LICENSE](LICENSE)
+**GNU Affero General Public License v3.0** — see [LICENSE](LICENSE)
 
 ✓ Free to use, study, modify, and distribute under the same license.
 

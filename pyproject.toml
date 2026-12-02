@@ -7,7 +7,7 @@ name = "textprism"
 version = "0.5.0"
 description = "Visual Lexicon & Non-Destructive Graphics Overlay SDK for Semantic Text Annotation"
 readme = "README.md"
-license = {text = "GPL-3.0-or-later"}
+    license = {text = "AGPL-3.0-or-later"}
 requires-python = ">=3.9"
 keywords = [
     "llm",
@@ -26,7 +26,7 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
